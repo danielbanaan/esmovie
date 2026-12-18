@@ -131,6 +131,7 @@
             <video id="video" preload="auto"></video>
             <video id="video2" preload="auto"></video>
             <div class="overlay" id="overlay"></div>
+            <div class="fxvignette" id="fxVignette"></div>
             <div class="fadelayer" id="fadeLayer"></div>
             <div class="empty" id="emptyMsg">Voeg clips toe aan de tijdlijn om te beginnen</div>
           </div>
@@ -159,6 +160,21 @@
           <button id="iSetIn" class="small">Begin = afspeelkop</button>
           <button id="iSetOut" class="small">Einde = afspeelkop</button>
           <p class="hint">Tip: sleep aan de randen van een clip in de tijdlijn om hem korter te maken. Sleep de clip zelf om de volgorde te veranderen.</p>
+          <div id="inspFx">
+            <h3>✨ Effecten</h3>
+            <p class="hint">Alleen voor een stukje? Knip eerst de clip (S) en kies dan het effect.</p>
+            <div class="fxlabel">Snelheid</div>
+            <div class="fxgrid" id="fxSpeed"></div>
+            <div class="fxlabel">Beeld</div>
+            <div class="fxgrid" id="fxVideo"></div>
+            <div class="fxlabel">Stem en geluid</div>
+            <p class="hint hidden" id="fxNoAudio">Deze clip heeft geen geluid.</p>
+            <div class="fxgrid" id="fxAudio"></div>
+            <div>
+              <button id="fxAll" class="small">Op alle clips zetten</button>
+              <button id="fxReset" class="small danger">Effecten uit</button>
+            </div>
+          </div>
         </div>
         <div id="inspText" class="hidden">
           <label class="col">Tekst <input id="iText" type="text" maxlength="120" /></label>
@@ -265,6 +281,8 @@
   </div>
 
   <div class="toast hidden" id="toast"></div>
+  <script src="../fxdefs.js"></script>
+  <script src="effects.js"></script>
   <script src="app.js"></script>
   <script src="browser.js"></script>
 </body>

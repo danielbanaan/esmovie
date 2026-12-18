@@ -223,3 +223,13 @@ label.row.check { justify-content: flex-start; margin: 4px 0; cursor: pointer; }
 .pane .transgrid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin: 8px 0 6px; }
 .pane .trbtn { font-size: 12px; gap: 4px; padding: 4px; }
 .pane .trbtn .ma, .pane .trbtn .mb { font-size: 18px; }
+
+/* Clip-effecten */
+#inspFx { margin-top: 14px; border-top: 1px solid #2a2c36; padding-top: 4px; }
+.fxlabel { font-weight: 600; margin: 10px 0 4px; color: #c8cad6; }
+.fxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.fxchip { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; font-size: 11px; line-height: 1.15; text-align: center; }
+.fxchip .ic { font-size: 18px; }
+.fxchip.on { background: #ff5a5f; border-color: #ff5a5f; color: #fff; font-weight: 600; }
+.fxbadges { display: inline-block; margin-left: 6px; font-size: 11px; white-space: nowrap; }
+.fxvignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.85) 100%); }
