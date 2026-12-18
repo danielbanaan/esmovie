@@ -38,7 +38,10 @@ function fmt(s) {
   return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`;
 }
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const len = (c) => c.out - c.in;
+// Lengte op de tijdlijn: slow motion maakt een clip langer, versnellen korter (zie src/fxdefs.js).
+const speed = (c) => FxDefs.speedOf(c);
+const len = (c) => (c.out - c.in) / speed(c);
+const srcTime = (c, offset) => c.in + offset * speed(c); // tijdlijn-offset in de clip -> tijd in het bronbestand
 const transType = (c) => (c && c.trans && TRANS_BY_ID[c.trans.type] ? c.trans.type : null);
 // Duur van de overgang naar clip i (0 = harde knip). Nooit langer dan de helft van een van
 // beide clips, zodat overgangen elkaar niet raken. Zelfde formule als in src/ffmpeg.js.
@@ -210,10 +213,10 @@ function split() {
   const loc = locate(t);
   if (!loc) return toast('Zet de afspeelkop op een clip om te knippen.');
   const c = project.clips[loc.i];
-  const at = c.in + loc.offset;
+  const at = srcTime(c, loc.offset);
   if (at - c.in < MIN_LEN || c.out - at < MIN_LEN) return toast('Te dicht bij de rand van de clip om te knippen.');
   snapshot();
-  const second = { ...c, id: uid(), in: at, trans: null };
+  const second = { ...c, id: uid(), in: at, trans: null, fx: c.fx ? { ...c.fx } : undefined };
   c.out = at;
   project.clips.splice(loc.i + 1, 0, second);
   selected = { type: 'clip', id: second.id };
@@ -276,7 +279,7 @@ function syncVideos(force) {
     }
     const c = project.clips[i];
     const active = act.includes(i);
-    const target = active ? c.in + (t - st[i]) : c.in;
+    const target = active ? srcTime(c, t - st[i]) : c.in;
     if (active && playing) {
       if (force || Math.abs(v.currentTime - target) > 0.3) v.currentTime = target;
       if (v.paused) v.play().catch(() => {});
@@ -347,6 +350,7 @@ function applyLook(act, st) {
   const black = videoFadeAt(t);
   fl.style.background = flash > black ? '#fff' : '#000';
   fl.style.opacity = Math.max(flash, black);
+  FxUI.look(act, st); // clip-effecten (src/renderer/effects.js)
 }
 
 function seek(time) {
@@ -371,6 +375,7 @@ function pause() {
   previewStop = null;
   $('btnPlay').textContent = '▶';
   vids.forEach((v) => v.pause());
+  FxUI.pauseAll();
   music.pause();
   syncSfx(true);
 }
@@ -394,7 +399,7 @@ function tick() {
       const i = act[0];
       const c = project.clips[i];
       const v = elFor(c.id);
-      if (v && !v.paused && !v.seeking && v.readyState >= 2) t = Math.max(t, st[i] + (v.currentTime - c.in));
+      if (v && !v.paused && !v.seeking && v.readyState >= 2) t = Math.max(t, st[i] + (v.currentTime - c.in) / speed(c));
       if (v && (v.currentTime >= c.out - 0.03 || v.ended)) t = Math.max(t, st[i] + len(c));
       if (previewStop != null && t >= previewStop) pause();
       else if (t >= total() - 0.01) { t = total(); pause(); }
@@ -497,11 +502,11 @@ function render() {
       const tileW = 66 * (ASPECT[project.format] || 16 / 9) > 120 ? 120 : 66 * (ASPECT[project.format] || 16 / 9);
       const n = Math.min(200, Math.ceil(w / tileW));
       for (let k = 0; k < n; k++) {
-        const u = thumbAt(th, c.in + ((k + 0.5) * tileW) / pps);
+        const u = thumbAt(th, srcTime(c, ((k + 0.5) * tileW) / pps));
         strip += u ? `<img src="${u}" style="width:${tileW}px" />` : `<i style="width:${tileW}px;flex-shrink:0"></i>`;
       }
     }
-    b.innerHTML = `<div class="strip">${strip}</div><div class="cliplbl">${escapeHtml(c.name)}<span class="dur">${fmt(len(c))}</span></div><div class="handle l"></div><div class="handle r"></div>`;
+    b.innerHTML = `<div class="strip">${strip}</div><div class="cliplbl">${escapeHtml(c.name)}<span class="dur">${fmt(len(c))}</span>${FxUI.badges(c)}</div><div class="handle l"></div><div class="handle r"></div>`;
     b.dataset.id = c.id;
     b.draggable = true;
     attachClipEvents(b, c);
@@ -639,6 +644,7 @@ function renderInspector() {
     $('iClipLen').textContent = `Origineel ${fmt(c.duration)} · in tijdlijn ${fmt(len(c))}`;
     setIfIdle('iIn', c.in.toFixed(1));
     setIfIdle('iOut', c.out.toFixed(1));
+    FxUI.renderPanel(c);
   }
   if (tx) {
     setIfIdle('iText', tx.text);
@@ -681,12 +687,12 @@ function attachClipEvents(b, c) {
   b.querySelector('.handle.l').addEventListener('mousedown', (e) => {
     select('clip', c.id);
     const in0 = c.in;
-    startDrag(e, (d) => { c.in = clamp(in0 + d, 0, c.out - MIN_LEN); cur = -1; render(); }, () => seek(t));
+    startDrag(e, (d) => { c.in = clamp(in0 + d * speed(c), 0, c.out - MIN_LEN); cur = -1; render(); }, () => seek(t));
   });
   b.querySelector('.handle.r').addEventListener('mousedown', (e) => {
     select('clip', c.id);
     const out0 = c.out;
-    startDrag(e, (d) => { c.out = clamp(out0 + d, c.in + MIN_LEN, c.duration); cur = -1; render(); }, () => seek(Math.min(t, total())));
+    startDrag(e, (d) => { c.out = clamp(out0 + d * speed(c), c.in + MIN_LEN, c.duration); cur = -1; render(); }, () => seek(Math.min(t, total())));
   });
   b.addEventListener('click', (e) => { e.stopPropagation(); select('clip', c.id); });
   b.addEventListener('dragstart', (e) => {
@@ -1143,7 +1149,7 @@ $('iSetIn').onclick = () => {
   if (!loc || loc.i !== ci) return toast('Zet de afspeelkop eerst op deze clip.');
   snapshot();
   const c = project.clips[ci];
-  c.in = clamp(c.in + loc.offset, 0, c.out - MIN_LEN);
+  c.in = clamp(srcTime(c, loc.offset), 0, c.out - MIN_LEN);
   cur = -1;
   render();
   seek(starts()[ci]);
@@ -1154,7 +1160,7 @@ $('iSetOut').onclick = () => {
   if (!loc || loc.i !== ci) return toast('Zet de afspeelkop eerst op deze clip.');
   snapshot();
   const c = project.clips[ci];
-  c.out = clamp(c.in + loc.offset, c.in + MIN_LEN, c.duration);
+  c.out = clamp(srcTime(c, loc.offset), c.in + MIN_LEN, c.duration);
   cur = -1;
   render();
   seek(t);

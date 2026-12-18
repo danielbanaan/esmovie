@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   voiceGenerate: (opts) => ipcRenderer.invoke('voice-generate', opts),
   voiceOpenFolder: () => ipcRenderer.invoke('voice-open-folder'),
   openElevenLabsKeys: () => ipcRenderer.invoke('open-elevenlabs-keys'),
+  fxAudio: (file, audioId) => ipcRenderer.invoke('fx-audio', file, audioId),
   mediaThumbs: (file, duration, count) => ipcRenderer.invoke('media-thumbs', file, duration, count),
   makeBackground: (spec, format) => ipcRenderer.invoke('make-background', spec, format),
   onExportProgress: (cb) => ipcRenderer.on('export-progress', (_e, p) => cb(p)),

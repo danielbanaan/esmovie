@@ -3,6 +3,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const fx = require('./fxdefs');
 
 const FPS = 30;
 const FORMATS = {
@@ -50,10 +51,12 @@ const TRANSITIONS = ['fade', 'fadeblack', 'fadewhite', 'dissolve', 'wipeleft', '
 const transType = (c) => (c.trans && TRANSITIONS.includes(c.trans.type) ? c.trans.type : null);
 // Duur van de overgang naar clip i (0 = harde knip). Nooit langer dan de helft van een van beide clips,
 // zodat twee overgangen elkaar niet raken. Zelfde formule als in de preview.
+// Lengte van een clip op de tijdlijn (na slow motion / versnellen).
+const tlLen = (c) => (c.out - c.in) / fx.speedOf(c);
 function transDur(clips, i) {
   if (i <= 0 || !transType(clips[i])) return 0;
   const a = clips[i - 1], b = clips[i];
-  return Math.max(0, Math.min(+clips[i].trans.dur || 0, (a.out - a.in) / 2, (b.out - b.in) / 2));
+  return Math.max(0, Math.min(+clips[i].trans.dur || 0, tlLen(a) / 2, tlLen(b) / 2));
 }
 function videoFades(project, total) {
   const d = Math.min(1, total / 4);
@@ -74,27 +77,44 @@ function buildExport(project, outFile, workDir, fontSrc) {
   let total = 0;
 
   // Lengtes in hele frames, zodat de overgangen precies op een frame vallen.
-  const frames = clips.map((c) => Math.max(1, Math.round((c.out - c.in) * FPS)));
+  const frames = clips.map((c) => Math.max(1, Math.round(tlLen(c) * FPS)));
   const transFrames = clips.map((c, i) => Math.round(transDur(clips, i) * FPS));
 
+  let needIR = false;
   clips.forEach((c, i) => {
-    const d = frames[i] / FPS;
-    args.push('-ss', num(c.in), '-t', num(d + 0.1), '-i', c.path);
+    const d = frames[i] / FPS; // lengte op de tijdlijn
+    const sp = fx.speedOf(c);
+    const src = d * sp; // lengte in het bronbestand
+    args.push('-ss', num(c.in), '-t', num(src + 0.1 * sp), '-i', c.path);
+    const vfx = fx.videoFx(c).ff(W, H);
     f.push(
-      `[${i}:v]trim=duration=${num(d)},setpts=PTS-STARTPTS,` +
+      `[${i}:v]trim=duration=${num(src)},setpts=(PTS-STARTPTS)/${sp},` +
         `scale=${W}:${H}:force_original_aspect_ratio=decrease,` +
-        `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${FPS},format=yuv420p,` +
+        `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${FPS},` +
+        (vfx ? vfx + ',setsar=1,' : '') +
+        `format=yuv420p,` +
         `tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${frames[i]},setpts=PTS-STARTPTS,settb=AVTB[v${i}]`
     );
     if (c.hasAudio) {
+      const afx = fx.audioFx(c);
+      const fxLines = fx.audioLines(afx.id, `[ab${i}]`, `[ae${i}]`, i);
+      if (afx.ir) needIR = true;
       f.push(
         `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
-          `apad=whole_dur=${num(d)},atrim=duration=${num(d)},asetpts=PTS-STARTPTS,volume=${clipVol}[a${i}]`
+          `apad=whole_dur=${num(src)},atrim=duration=${num(src)},asetpts=PTS-STARTPTS` +
+          (fxLines.length ? `[ab${i}]` : `,anull[ae${i}]`)
+      );
+      f.push(...fxLines);
+      const tempo = fx.atempo(sp);
+      f.push(
+        `[ae${i}]${tempo ? tempo + ',' : ''}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+          `apad,atrim=duration=${num(d)},asetpts=PTS-STARTPTS,volume=${clipVol}[a${i}]`
       );
     } else {
       f.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${num(d)},aformat=sample_fmts=fltp[a${i}]`);
     }
   });
+  if (needIR) fs.writeFileSync(path.join(workDir, 'ir.wav'), fx.makeImpulse());
 
   // Clips zonder overgang ertussen worden eerst aan elkaar geplakt (concat);
   // daarna komen de stukken met een overgang (xfade/acrossfade) samen.
