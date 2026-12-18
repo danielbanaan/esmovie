@@ -1,7 +1,7 @@
-# Esmovie 0.3 – eenvoudige vlog-editor voor Windows
+# Esmovie 0.4 – eenvoudige vlog-editor voor Windows
 
 ## Installeren (Windows 10/11)
-1. Download `Esmovie-0.3.0-Windows.zip`.
+1. Download `Esmovie-0.4.0-Windows.zip`.
 2. Rechtsklik > **Alles uitpakken…** naar bv. `C:\Users\<jij>\Esmovie`.
 3. Dubbelklik op **Esmovie.exe**. Tip: rechtsklik > *Snelkoppeling maken* en zet die op je bureaublad.
 4. Krijg je "Windows heeft uw pc beschermd"? Dat komt doordat de app niet digitaal ondertekend is. Je kunt dat voorkomen door **vóór het uitpakken** te rechtsklikken op de zip > **Eigenschappen** > onderaan **Blokkering opheffen** aanvinken > **OK**, en daarna pas uit te pakken. Heb je al uitgepakt? Klik dan bij de melding op **Meer info** > **Toch uitvoeren**.
@@ -10,6 +10,7 @@
 - **+ Clips toevoegen** (of bestanden in het venster slepen): mp4, mov, mkv, avi, webm, mts.
 - **Tijdlijn**: sleep een clip om de volgorde te wijzigen, sleep aan de rand om in te korten, klik op de liniaal om de afspeelkop te verplaatsen.
 - **✂ Knippen** (toets S) knipt de clip op de afspeelkop. **Verwijderen** (Delete) haalt de geselecteerde clip of tekst weg.
+- **Overgangen** (nieuw in 0.4): 16 overgangen tussen clips (vervagen, via zwart, witte flits, oplossen, inzoomen, klok, cirkel, vegen en schuiven in 4 richtingen). Beweeg de muis over een overgang voor een voorbeeld. Klik erop om hem bij de geselecteerde knip te zetten, of sleep hem naar het **+** tussen twee clips in de tijdlijn. Klik op een overgang in de tijdlijn om soort en duur (0,2–3 s) te kiezen, hem te bekijken, of hem **tussen alle clips** te zetten. Tijdens een overgang lopen de clips over elkaar heen, dus de video wordt iets korter. Vink ook *fade-in aan het begin* of *fade-out aan het eind* aan.
 - **+ Tekst toevoegen**: tekst, tijd, plaats, grootte en kleur aanpassen rechts.
 - **♪ Achtergrondmuziek**: mp3/wav/m4a; wordt herhaald als hij te kort is en vervaagt aan het eind. Volumes apart instelbaar.
 - **Geluidseffecten** (nieuw in 0.2): 30 ingebouwde effecten (boom, whoosh, ding, ba-dum-tss, wah-wah-wahhh, toeter, krekels, ka-ching, riser, glitch…). Klik ▶ om te luisteren, **+** om het effect op de afspeelkop te zetten, of sleep het naar de tijdlijn. In het spoor *Effecten* kun je het verslepen; rechts stel je start en volume (tot 200%) in.

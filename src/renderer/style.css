@@ -43,13 +43,14 @@ h3:first-child { margin-top: 0; }
 .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .stagewrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; min-height: 0; }
 .stage { position: relative; background: #000; overflow: hidden; box-shadow: 0 4px 30px #0008; }
-.stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.overlay { position: absolute; inset: 0; pointer-events: none; }
+.stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.fadelayer { position: absolute; inset: 0; pointer-events: none; z-index: 5; background: #000; opacity: 0; }
 .overlay .txt {
   position: absolute; left: 0; right: 0; text-align: center; font-family: 'EsFont', sans-serif; white-space: pre;
   paint-order: stroke fill; -webkit-text-stroke-color: rgba(0,0,0,.8); line-height: 1.15;
 }
-.empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #666; font-size: 16px; }
+.empty { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; color: #666; font-size: 16px; }
 .transport { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid #2a2c36; }
 .transport .play { width: 48px; font-size: 16px; }
 .time { font-variant-numeric: tabular-nums; color: #a6a9ba; margin-left: 6px; }
@@ -119,3 +120,23 @@ button.hot { background: #3a2140; border-color: #8e44d6; }
 .vritem button { padding: 3px 8px; font-size: 11px; }
 .vritem.done .add { background: #2f9466; border-color: #2f9466; }
 .sfxitem .del { color: #ff8a8d; }
+
+/* Overgangen */
+.transgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 4px; }
+.trbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border-radius: 6px; cursor: grab; font-size: 10px; text-align: center; line-height: 1.15; color: #c4c6d4; }
+.trbtn:hover { background: #2a2c36; color: #fff; }
+.trbtn .mini { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: #000; }
+.trbtn .ma, .trbtn .mb { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: #fff9; }
+.trbtn .ma { background: linear-gradient(135deg, #ff7a59, #d6336c); z-index: 1; }
+.trbtn .mb { background: linear-gradient(135deg, #3d8bfd, #2ec4b6); z-index: 2; }
+.trbtn .mf { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 4; }
+label.row.check { justify-content: flex-start; margin: 4px 0; cursor: pointer; }
+.junction {
+  position: absolute; top: 22px; height: 36px; z-index: 3; border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; white-space: nowrap; overflow: hidden;
+}
+.junction:not(.has) { width: 18px; background: #2a2c36; border: 1px solid #5a5d70; color: #c4c6d4; font-size: 14px; opacity: .85; }
+.junction:not(.has):hover, .junction.drop { opacity: 1; background: #ff5a5f; border-color: #ff5a5f; color: #fff; }
+.junction.has { background: repeating-linear-gradient(135deg, #f5b301cc 0 6px, #e09a00cc 6px 12px); color: #1b1c23; border: 2px solid transparent; }
+.junction.has.drop { border-color: #ff5a5f; }
+.junction.selected { border: 2px solid #fff; }

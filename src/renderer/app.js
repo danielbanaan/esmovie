@@ -5,6 +5,16 @@ const ASPECT = { landscape: 16 / 9, portrait: 9 / 16, square: 1 };
 const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|avi|webm|mts|3gp)$/i;
 const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const MIN_LEN = 0.1;
+// Overgangen (id = naam van het FFmpeg-filter xfade; zelfde lijst als in src/ffmpeg.js)
+const TRANSITIONS = [
+  { id: 'fade', name: 'Vervagen' }, { id: 'fadeblack', name: 'Via zwart' }, { id: 'fadewhite', name: 'Witte flits' },
+  { id: 'dissolve', name: 'Oplossen' }, { id: 'zoomin', name: 'Inzoomen' }, { id: 'radial', name: 'Klok' },
+  { id: 'circleopen', name: 'Cirkel open' }, { id: 'circleclose', name: 'Cirkel dicht' },
+  { id: 'wipeleft', name: 'Vegen ←' }, { id: 'wiperight', name: 'Vegen →' }, { id: 'wipeup', name: 'Vegen ↑' }, { id: 'wipedown', name: 'Vegen ↓' },
+  { id: 'slideleft', name: 'Schuiven ←' }, { id: 'slideright', name: 'Schuiven →' }, { id: 'slideup', name: 'Schuiven ↑' }, { id: 'slidedown', name: 'Schuiven ↓' },
+];
+const TRANS_BY_ID = Object.fromEntries(TRANSITIONS.map((x) => [x.id, x]));
+let lastTransDur = 0.8;
 
 let project = { version: 1, format: 'landscape', clips: [], texts: [], music: null, clipVolume: 1, sfx: [] };
 let projectFile = null;
@@ -12,11 +22,13 @@ let selected = null; // { type: 'clip'|'text'|'sfx', id }
 let pps = 40; // pixels per seconde in de tijdlijn
 let t = 0; // positie afspeelkop (sec op de tijdlijn)
 let playing = false;
-let cur = -1; // index van de clip die in de <video> staat
+let cur = -1; // (oud) -1 = preview opnieuw laden
+let previewStop = null; // afspelen stopt hier (bij 'Bekijk overgang')
 let idSeq = 1;
 const uid = () => 'x' + Date.now().toString(36) + (idSeq++);
 
-const video = $('video');
+const vids = [$('video'), $('video2')]; // twee spelers, zodat clips in een overgang over elkaar heen kunnen
+vids.forEach((v) => (v.clipId = null));
 const music = new Audio();
 
 // ---------- Hulpfuncties ----------
@@ -27,17 +39,35 @@ function fmt(s) {
 }
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const len = (c) => c.out - c.in;
+const transType = (c) => (c && c.trans && TRANS_BY_ID[c.trans.type] ? c.trans.type : null);
+// Duur van de overgang naar clip i (0 = harde knip). Nooit langer dan de helft van een van
+// beide clips, zodat overgangen elkaar niet raken. Zelfde formule als in src/ffmpeg.js.
+function transDur(i) {
+  const c = project.clips[i];
+  if (i <= 0 || !transType(c)) return 0;
+  return Math.max(0, Math.min(+c.trans.dur || 0, len(project.clips[i - 1]) / 2, len(c) / 2));
+}
+// Begintijd van elke clip; bij een overgang loopt een clip over het eind van de vorige heen.
 function starts() {
   let acc = 0;
-  return project.clips.map((c) => { const s = acc; acc += len(c); return s; });
+  return project.clips.map((c, i) => { acc -= transDur(i); const s = acc; acc += len(c); return s; });
 }
-const total = () => project.clips.reduce((a, c) => a + len(c), 0);
+function total() {
+  const n = project.clips.length;
+  return n ? starts()[n - 1] + len(project.clips[n - 1]) : 0;
+}
+// Clips die op dit moment in beeld zijn (1, of 2 tijdens een overgang)
+function activeAt(time, st = starts()) {
+  const res = [];
+  project.clips.forEach((c, i) => { if (time >= st[i] - 1e-6 && time < st[i] + len(c) - 1e-6) res.push(i); });
+  return res;
+}
 function locate(time) {
   const st = starts();
-  for (let i = 0; i < project.clips.length; i++) {
-    if (time < st[i] + len(project.clips[i]) - 1e-6) return { i, offset: time - st[i] };
-  }
-  return null;
+  const act = activeAt(time, st);
+  if (!act.length) return null;
+  const i = act[act.length - 1];
+  return { i, offset: time - st[i] };
 }
 let toastTimer;
 function toast(msg) {
@@ -117,7 +147,7 @@ function split() {
   const at = c.in + loc.offset;
   if (at - c.in < MIN_LEN || c.out - at < MIN_LEN) return toast('Te dicht bij de rand van de clip om te knippen.');
   snapshot();
-  const second = { ...c, id: uid(), in: at };
+  const second = { ...c, id: uid(), in: at, trans: null };
   c.out = at;
   project.clips.splice(loc.i + 1, 0, second);
   selected = { type: 'clip', id: second.id };
@@ -126,9 +156,10 @@ function split() {
   seek(t);
 }
 function deleteSelected() {
-  if (!selected) return toast('Selecteer eerst een clip, tekst of effect.');
+  if (!selected) return toast('Selecteer eerst een clip, tekst, effect of overgang.');
   snapshot();
   if (selected.type === 'clip') project.clips = project.clips.filter((c) => c.id !== selected.id);
+  else if (selected.type === 'trans') { const c = project.clips.find((x) => x.id === selected.id); if (c) c.trans = null; }
   else if (selected.type === 'sfx') { project.sfx = project.sfx.filter((x) => x.id !== selected.id); syncSfx(true); }
   else project.texts = project.texts.filter((x) => x.id !== selected.id);
   selected = null;
@@ -149,22 +180,113 @@ function addText() {
 }
 
 // ---------- Preview / afspelen ----------
-function loadClip(i, offset) {
+function elFor(id) { return vids.find((v) => v.clipId === id); }
+// Zorgt dat clip i in een van de twee spelers staat (zonder de spelers van `keep` te gebruiken)
+function attach(i, keep) {
   const c = project.clips[i];
-  const src = c.url;
-  if (video.dataset.src !== src) {
-    video.dataset.src = src;
-    video.src = src;
+  let v = elFor(c.id);
+  if (!v) {
+    v = vids.find((x) => !keep.includes(x.clipId)) || vids[0];
+    v.clipId = c.id;
+    if (v.dataset.src !== c.url) { v.dataset.src = c.url; v.src = c.url; }
   }
-  cur = i;
-  video.currentTime = c.in + offset;
-  video.volume = clamp(project.clipVolume, 0, 1);
+  return v;
 }
+// Zet de spelers op de juiste plek/tijd voor afspeelkop t, en laadt de volgende clip alvast.
+function syncVideos(force) {
+  const st = starts();
+  const act = activeAt(t, st);
+  const want = [...act];
+  const next = (act.length ? act[act.length - 1] : -1) + 1;
+  if (act.length < 2 && next > 0 && next < project.clips.length && st[next] - t < 1.5) want.push(next);
+  const keep = want.map((i) => project.clips[i].id);
+  want.forEach((i) => attach(i, keep));
+  for (const v of vids) {
+    const i = project.clips.findIndex((c) => c.id === v.clipId);
+    if (i < 0 || !keep.includes(v.clipId)) {
+      if (!v.paused) v.pause();
+      if (i < 0) v.clipId = null;
+      continue;
+    }
+    const c = project.clips[i];
+    const active = act.includes(i);
+    const target = active ? c.in + (t - st[i]) : c.in;
+    if (active && playing) {
+      if (force || Math.abs(v.currentTime - target) > 0.3) v.currentTime = target;
+      if (v.paused) v.play().catch(() => {});
+    } else {
+      if (!v.paused) v.pause();
+      if (force || Math.abs(v.currentTime - target) > 0.02) v.currentTime = target;
+    }
+  }
+  applyLook(act, st);
+}
+
+// Hoe twee beelden eruitzien halverwege een overgang. p loopt van 0 naar 1; A = oude clip, B = nieuwe.
+// Wordt gebruikt voor de preview en voor de kleine voorbeeldjes in de lijst. Geeft de sterkte van
+// een witte flits terug (0..1).
+function transLook(type, p, A, B) {
+  const pc = (x) => (x * 100).toFixed(2) + '%';
+  switch (type) {
+    case 'fadeblack': A.opacity = p < 0.5 ? 1 - 2 * p : 0; B.opacity = p < 0.5 ? 0 : 2 * p - 1; break;
+    case 'fadewhite': A.opacity = p < 0.5 ? 1 : 0; B.opacity = p < 0.5 ? 0 : 1; return 1 - Math.abs(2 * p - 1);
+    case 'wipeleft': B.clipPath = `inset(0 0 0 ${pc(1 - p)})`; break;
+    case 'wiperight': B.clipPath = `inset(0 ${pc(1 - p)} 0 0)`; break;
+    case 'wipeup': B.clipPath = `inset(${pc(1 - p)} 0 0 0)`; break;
+    case 'wipedown': B.clipPath = `inset(0 0 ${pc(1 - p)} 0)`; break;
+    case 'slideleft': A.transform = `translateX(${pc(-p)})`; B.transform = `translateX(${pc(1 - p)})`; break;
+    case 'slideright': A.transform = `translateX(${pc(p)})`; B.transform = `translateX(${pc(p - 1)})`; break;
+    case 'slideup': A.transform = `translateY(${pc(-p)})`; B.transform = `translateY(${pc(1 - p)})`; break;
+    case 'slidedown': A.transform = `translateY(${pc(p)})`; B.transform = `translateY(${pc(p - 1)})`; break;
+    case 'circleopen': B.clipPath = `circle(${(p * 71).toFixed(2)}% at 50% 50%)`; break;
+    case 'circleclose': A.zIndex = 3; A.clipPath = `circle(${((1 - p) * 71).toFixed(2)}% at 50% 50%)`; break;
+    case 'radial': B.webkitMaskImage = `conic-gradient(#000 ${(p * 360).toFixed(1)}deg, transparent ${(p * 360).toFixed(1)}deg)`; break;
+    case 'zoomin': A.transform = `scale(${1 + p})`; B.opacity = p * p; break;
+    default: B.opacity = p; // fade, dissolve
+  }
+  return 0;
+}
+function resetLook(st) { st.opacity = ''; st.transform = ''; st.clipPath = ''; st.webkitMaskImage = ''; st.zIndex = ''; }
+// Fade-in/fade-out van de hele video (zelfde als src/ffmpeg.js): sterkte van het zwart op tijd `time`
+function videoFadeAt(time) {
+  const T = total();
+  const d = Math.min(1, T / 4);
+  let k = 0;
+  if (project.fadeIn && d > 0 && time < d) k = Math.max(k, 1 - time / d);
+  if (project.fadeOut && d > 0 && time > T - d) k = Math.max(k, (time - (T - d)) / d);
+  return clamp(k, 0, 1);
+}
+function applyLook(act, st) {
+  vids.forEach((v) => { resetLook(v.style); v.style.visibility = 'hidden'; });
+  const base = clamp(project.clipVolume, 0, 1) * (1 - videoFadeAt(t));
+  let flash = 0;
+  if (act.length === 1) {
+    const v = elFor(project.clips[act[0]].id);
+    if (v) { v.style.visibility = 'visible'; v.volume = base; }
+  } else if (act.length >= 2) {
+    const ia = act[0], ib = act[act.length - 1];
+    const A = elFor(project.clips[ia].id), B = elFor(project.clips[ib].id);
+    const d = transDur(ib);
+    const p = d ? clamp((t - st[ib]) / d, 0, 1) : 1;
+    if (A && B) {
+      A.style.visibility = B.style.visibility = 'visible';
+      A.style.zIndex = 1;
+      B.style.zIndex = 2;
+      flash = transLook(transType(project.clips[ib]), p, A.style, B.style);
+      A.volume = base * (1 - p);
+      B.volume = base * p;
+    } else if (B || A) { (B || A).style.visibility = 'visible'; (B || A).volume = base; }
+  }
+  const fl = $('fadeLayer');
+  const black = videoFadeAt(t);
+  fl.style.background = flash > black ? '#fff' : '#000';
+  fl.style.opacity = Math.max(flash, black);
+}
+
 function seek(time) {
   t = clamp(time, 0, total());
-  const loc = locate(t);
-  if (loc) loadClip(loc.i, loc.offset);
-  else if (!project.clips.length) { video.removeAttribute('src'); delete video.dataset.src; cur = -1; }
+  if (!project.clips.length) vids.forEach((v) => { v.pause(); v.removeAttribute('src'); delete v.dataset.src; v.clipId = null; });
+  syncVideos(true);
   syncMusic(true);
   syncSfx(true);
   updateFrame();
@@ -174,16 +296,15 @@ function play() {
   if (t >= total() - 0.05) seek(0);
   playing = true;
   $('btnPlay').textContent = '❚❚';
-  const loc = locate(t);
-  if (loc && cur !== loc.i) loadClip(loc.i, loc.offset);
-  video.play().catch(() => {});
+  syncVideos(true);
   syncMusic(true);
   syncSfx(true);
 }
 function pause() {
   playing = false;
+  previewStop = null;
   $('btnPlay').textContent = '▶';
-  video.pause();
+  vids.forEach((v) => v.pause());
   music.pause();
   syncSfx(true);
 }
@@ -198,20 +319,21 @@ function syncMusic(force) {
   if (!playing && !music.paused) music.pause();
 }
 function tick() {
-  if (playing && cur >= 0 && project.clips[cur]) {
-    const c = project.clips[cur];
+  if (playing && project.clips.length) {
     const st = starts();
-    t = st[cur] + (video.currentTime - c.in);
-    if (video.currentTime >= c.out - 0.03 || video.ended) {
-      if (cur + 1 < project.clips.length) {
-        t = st[cur + 1];
-        loadClip(cur + 1, 0);
-        video.play().catch(() => {});
-      } else {
-        t = total();
-        pause();
-      }
+    const act = activeAt(t, st);
+    if (!act.length) { t = total(); pause(); }
+    else {
+      // De klok volgt de clip die het eerst begon (bij een overgang: de oude clip).
+      const i = act[0];
+      const c = project.clips[i];
+      const v = elFor(c.id);
+      if (v && !v.paused && !v.seeking && v.readyState >= 2) t = Math.max(t, st[i] + (v.currentTime - c.in));
+      if (v && (v.currentTime >= c.out - 0.03 || v.ended)) t = Math.max(t, st[i] + len(c));
+      if (previewStop != null && t >= previewStop) pause();
+      else if (t >= total() - 0.01) { t = total(); pause(); }
     }
+    syncVideos(false);
     syncMusic(false);
     syncSfx(false);
     updateFrame();
@@ -274,6 +396,8 @@ function render() {
   $('tTotal').textContent = fmt(tot);
   $('emptyMsg').classList.toggle('hidden', project.clips.length > 0);
   $('format').value = project.format;
+  $('fadeIn').checked = !!project.fadeIn;
+  $('fadeOut').checked = !!project.fadeOut;
   $('clipVolume').value = project.clipVolume;
   const inner = $('tlInner');
   inner.style.width = 70 + Math.max(tot + 10, 30) * pps + 'px';
@@ -292,7 +416,7 @@ function render() {
 
   // videospoor
   const tv = $('trackVideo');
-  tv.querySelectorAll('.block').forEach((b) => b.remove());
+  tv.querySelectorAll('.block, .junction').forEach((b) => b.remove());
   const st = starts();
   project.clips.forEach((c, i) => {
     const b = document.createElement('div');
@@ -305,6 +429,7 @@ function render() {
     b.draggable = true;
     attachClipEvents(b, c);
     tv.appendChild(b);
+    if (i > 0) tv.appendChild(junctionEl(c, i, st[i]));
   });
 
   // tekstspoor
@@ -359,6 +484,40 @@ function render() {
   layoutStage();
   updateFrame();
 }
+// Knip tussen twee clips: '+' als er geen overgang is, anders een balkje over de overlap.
+function junctionEl(c, i, start) {
+  const d = transDur(i);
+  const tr = TRANS_BY_ID[transType(c)];
+  const j = document.createElement('div');
+  j.className = 'junction' + (d ? ' has' : '') + (selected?.type === 'trans' && selected.id === c.id ? ' selected' : '');
+  if (d) {
+    j.style.left = start * pps + 'px';
+    j.style.width = Math.max(16, d * pps) + 'px';
+    j.textContent = d * pps > 70 ? '⧓ ' + tr.name : '⧓';
+    j.title = `Overgang: ${tr.name} (${d.toFixed(1)} s)\nKlik om aan te passen`;
+  } else {
+    j.style.left = start * pps - 9 + 'px';
+    j.textContent = '+';
+    j.title = 'Overgang toevoegen';
+  }
+  j.addEventListener('mousedown', (e) => e.stopPropagation());
+  j.addEventListener('click', (e) => { e.stopPropagation(); pause(); select('trans', c.id); });
+  j.addEventListener('dragover', (e) => {
+    if (![...e.dataTransfer.types].includes('application/x-esmovie-trans')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    j.classList.add('drop');
+  });
+  j.addEventListener('dragleave', () => j.classList.remove('drop'));
+  j.addEventListener('drop', (e) => {
+    const type = e.dataTransfer.getData('application/x-esmovie-trans');
+    if (!type) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setTransition(i, type);
+  });
+  return j;
+}
 function escapeHtml(s) {
   return s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 }
@@ -367,7 +526,22 @@ function renderInspector() {
   const ci = selectedClipIndex();
   const tx = selected?.type === 'text' ? project.texts.find((x) => x.id === selected.id) : null;
   const sx = selSfx();
-  $('inspEmpty').classList.toggle('hidden', ci >= 0 || !!tx || !!sx);
+  const ti = selected?.type === 'trans' ? project.clips.findIndex((c) => c.id === selected.id) : -1;
+  $('inspEmpty').classList.toggle('hidden', ci >= 0 || !!tx || !!sx || ti > 0);
+  $('inspTrans').classList.toggle('hidden', ti <= 0);
+  if (ti > 0) {
+    const c = project.clips[ti];
+    const type = transType(c);
+    $('iTrInfo').textContent = `Tussen "${project.clips[ti - 1].name}" en "${c.name}"`;
+    $('iTrType').value = type || 'none';
+    $('iTrDurRow').classList.toggle('hidden', !type);
+    $('iTrRemove').classList.toggle('hidden', !type);
+    if (type) {
+      setIfIdle('iTrDur', c.trans.dur);
+      const d = transDur(ti);
+      $('iTrDurTxt').textContent = d.toFixed(1) + ' s' + (d < c.trans.dur - 0.05 ? ' (ingekort: een overgang duurt hooguit de helft van een clip)' : '');
+    }
+  }
   $('inspClip').classList.toggle('hidden', ci < 0);
   $('inspText').classList.toggle('hidden', !tx);
   $('inspSfx').classList.toggle('hidden', !sx);
@@ -725,6 +899,94 @@ bindField('iSVol', (v) => { const x = selSfx(); if (x) x.volume = +v; });
 $('iSSetStart').onclick = () => { const x = selSfx(); if (!x) return; snapshot(); x.start = clamp(t, 0, Math.max(0, total() - 0.05)); render(); };
 $('iSPreview').onclick = () => { const x = selSfx(); if (x) previewSound('placed', x.url, x.volume); };
 
+// ---------- Overgangen ----------
+// Welke knip bedoelt de gebruiker? De geselecteerde overgang, het begin van de geselecteerde clip,
+// of anders de knip die het dichtst bij de afspeelkop ligt.
+function targetJunction() {
+  if (selected?.type === 'trans') return project.clips.findIndex((c) => c.id === selected.id);
+  const ci = selectedClipIndex();
+  if (ci > 0) return ci;
+  const st = starts();
+  let best = -1, bd = Infinity;
+  for (let i = 1; i < project.clips.length; i++) {
+    const d = Math.abs(st[i] - t);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+function setTransition(i, type) {
+  if (i < 1 || !project.clips[i]) return toast('Een overgang komt tussen twee clips. Voeg eerst minstens twee clips toe.');
+  snapshot();
+  const c = project.clips[i];
+  if (!TRANS_BY_ID[type]) c.trans = null;
+  else c.trans = { type, dur: c.trans?.dur || lastTransDur };
+  selected = { type: 'trans', id: c.id };
+  render();
+  seek(t);
+}
+function previewTransition(i) {
+  if (i < 1) return;
+  const st = starts();
+  const d = transDur(i);
+  seek(Math.max(0, st[i] - 1));
+  play();
+  previewStop = st[i] + d + 1;
+}
+function buildTransGrid() {
+  const grid = $('transGrid');
+  grid.innerHTML = '';
+  for (const tr of TRANSITIONS) {
+    const b = document.createElement('div');
+    b.className = 'trbtn';
+    b.draggable = true;
+    b.title = `${tr.name}\nKlik: bij de geselecteerde knip zetten · of sleep naar een + in de tijdlijn`;
+    b.innerHTML = '<div class="mini"><div class="ma">A</div><div class="mb">B</div><div class="mf"></div></div><span></span>';
+    b.querySelector('span').textContent = tr.name;
+    const A = b.querySelector('.ma').style, B = b.querySelector('.mb').style, F = b.querySelector('.mf').style;
+    const draw = (p) => { resetLook(A); resetLook(B); F.opacity = transLook(tr.id, p, A, B); };
+    draw(0.5);
+    let raf = null;
+    b.addEventListener('mouseenter', () => {
+      const t0 = performance.now();
+      const loop = (now) => { const k = ((now - t0) / 1400) % 1.4; draw(clamp(k, 0, 1)); raf = requestAnimationFrame(loop); };
+      raf = requestAnimationFrame(loop);
+    });
+    b.addEventListener('mouseleave', () => { cancelAnimationFrame(raf); draw(0.5); });
+    b.addEventListener('click', () => setTransition(targetJunction(), tr.id));
+    b.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('application/x-esmovie-trans', tr.id);
+      e.dataTransfer.effectAllowed = 'copy';
+    });
+    grid.appendChild(b);
+  }
+  const sel = $('iTrType');
+  sel.innerHTML = '<option value="none">Geen (harde knip)</option>' + TRANSITIONS.map((x) => `<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('');
+}
+buildTransGrid();
+const selTransIndex = () => (selected?.type === 'trans' ? project.clips.findIndex((c) => c.id === selected.id) : -1);
+$('iTrType').addEventListener('change', (e) => setTransition(selTransIndex(), e.target.value));
+$('iTrDur').addEventListener('pointerdown', snapshot);
+$('iTrDur').addEventListener('input', (e) => {
+  const c = project.clips[selTransIndex()];
+  if (!c?.trans) return;
+  c.trans.dur = lastTransDur = +e.target.value;
+  render();
+  seek(t);
+});
+$('iTrRemove').onclick = () => setTransition(selTransIndex(), 'none');
+$('iTrPreview').onclick = () => previewTransition(selTransIndex());
+$('iTrAll').onclick = () => {
+  const c = project.clips[selTransIndex()];
+  const type = transType(c);
+  if (!type) return toast('Kies eerst een overgang.');
+  snapshot();
+  project.clips.forEach((x, i) => { if (i > 0) x.trans = { type, dur: c.trans.dur }; });
+  render();
+  seek(t);
+  toast(`"${TRANS_BY_ID[type].name}" staat nu tussen alle clips.`);
+};
+['fadeIn', 'fadeOut'].forEach((id) => ($(id).onchange = (e) => { snapshot(); project[id] = e.target.checked; render(); seek(t); }));
+
 // ---------- Knoppen & velden ----------
 $('btnAddClips').onclick = async () => addVideos(await window.api.pickVideos());
 $('btnAddText').onclick = addText;
@@ -739,7 +1001,7 @@ $('btnRedo').onclick = redo;
 $('zoom').oninput = (e) => { pps = +e.target.value; render(); };
 $('format').onchange = (e) => { snapshot(); project.format = e.target.value; render(); };
 $('clipVolume').addEventListener('pointerdown', snapshot);
-$('clipVolume').oninput = (e) => { project.clipVolume = +e.target.value; video.volume = clamp(project.clipVolume, 0, 1); };
+$('clipVolume').oninput = (e) => { project.clipVolume = +e.target.value; syncVideos(false); };
 $('musicVolume').addEventListener('pointerdown', snapshot);
 $('musicVolume').oninput = (e) => { if (project.music) { project.music.volume = +e.target.value; syncMusic(false); } };
 
@@ -845,7 +1107,7 @@ $('exClose').onclick = () => $('exportModal').classList.add('hidden');
 
 // Sneltoetsen
 window.addEventListener('keydown', (e) => {
-  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement.type !== 'range';
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && !['range', 'checkbox'].includes(document.activeElement.type);
   if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); return save(); }
   if (typing) return;
   if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
@@ -878,9 +1140,9 @@ window.addEventListener('drop', async (e) => {
 });
 
 window.addEventListener('resize', layoutStage);
-video.addEventListener('error', () => {
-  if (video.src) toast('Deze video kan niet in de preview worden getoond (exporteren werkt mogelijk wel).');
-});
+vids.forEach((v) => v.addEventListener('error', () => {
+  if (v.getAttribute('src')) toast('Deze video kan niet in de preview worden getoond (exporteren werkt mogelijk wel).');
+}));
 
 render();
 requestAnimationFrame(tick);
