@@ -1,29 +1,56 @@
-# Bouwt de Windows-zip en zet hem in een GitHub Release als je een tag als v0.3.0 pusht.
-# De ingebouwde updater van Esmovie haalt nieuwe versies uit deze releases.
-# Zet dit bestand in je repo op: .github/workflows/release.yml
+# Bouwt de Windows-zip en zet hem in een GitHub Release, zodat de updateknop in Esmovie hem vindt.
+# Draait na elke merge naar main: als er voor de versie in package.json nog geen release is,
+# wordt die gemaakt (tag v<versie>). Een tag v* pushen werkt ook nog.
 name: Release
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Versie bepalen en kijken of er al een release is
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          echo "tag=$V" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$V" ]]; then
+            echo "Tag $GITHUB_REF_NAME past niet bij package.json ($V)"; exit 1
+          fi
+          if gh release view "$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $V bestaat al; verhoog de versie in package.json voor een nieuwe update."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.v.outputs.skip == 'false'
         with:
           node-version: 22
-      - run: npm ci
+      - if: steps.v.outputs.skip == 'false'
+        run: npm ci
       - name: ffmpeg.exe ophalen
+        if: steps.v.outputs.skip == 'false'
         run: |
           mkdir -p vendor/win
           curl -sSL https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-win32-x64.gz | gunzip > vendor/win/ffmpeg.exe
-      - name: Versie moet bij de tag passen
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm run dist:win
+      - if: steps.v.outputs.skip == 'false'
+        run: npm run dist:win
       - uses: softprops/action-gh-release@v2
+        if: steps.v.outputs.skip == 'false'
         with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: dist/*-Windows.zip
           generate_release_notes: true
+          make_latest: true
