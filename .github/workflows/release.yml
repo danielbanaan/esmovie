@@ -1,1 +1,29 @@
-
+# Bouwt de Windows-zip en zet hem in een GitHub Release als je een tag als v0.3.0 pusht.
+# De ingebouwde updater van Esmovie haalt nieuwe versies uit deze releases.
+# Zet dit bestand in je repo op: .github/workflows/release.yml
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: ffmpeg.exe ophalen
+        run: |
+          mkdir -p vendor/win
+          curl -sSL https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffmpeg-win32-x64.gz | gunzip > vendor/win/ffmpeg.exe
+      - name: Versie moet bij de tag passen
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm run dist:win
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*-Windows.zip
+          generate_release_notes: true
