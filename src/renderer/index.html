@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; font-src 'self' file:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file: https:; style-src 'self' 'unsafe-inline'; font-src 'self' file:" />
   <title>Esmovie</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -49,6 +49,10 @@
           <button id="btnMusicRemove" class="small danger">Muziek verwijderen</button>
         </div>
       </div>
+
+      <h3>Voice-over</h3>
+      <button id="btnVoice" class="big" title="Tekst laten inspreken met ElevenLabs (sneltoets V)">🎙 Voice-over maken</button>
+      <p class="hint">Typ een tekst, kies een stem en hij komt op de afspeelkop. Sneltoets: <b>V</b>.</p>
 
       <h3>Geluidseffecten</h3>
       <input id="sfxSearch" type="search" placeholder="Zoeken… (boom, whoosh, ding)" />
@@ -176,7 +180,40 @@
     </div>
   </div>
 
+  <div class="modal hidden" id="voiceModal">
+    <div class="box wide">
+      <h2>🎙 Voice-over maken</h2>
+      <div id="voKeyBox">
+        <p class="hint">Hiervoor heb je een eigen <b>ElevenLabs API-sleutel</b> nodig. Maak er een aan op ElevenLabs (Instellingen → API Keys) en plak hem hier. De sleutel wordt versleuteld op deze computer bewaard.</p>
+        <label class="col">API-sleutel <input id="voKey" type="password" placeholder="sk_…" autocomplete="off" spellcheck="false" /></label>
+        <div class="actions left">
+          <button id="voKeyLink" class="small">Sleutel aanmaken op elevenlabs.io</button>
+          <button id="voKeySave" class="primary small">Sleutel opslaan</button>
+        </div>
+      </div>
+      <div id="voMain" class="hidden">
+        <p class="hint" id="voKeyInfo"></p>
+        <label class="col">Tekst <textarea id="voText" rows="5" maxlength="5000" placeholder="Typ hier wat er gezegd moet worden…"></textarea></label>
+        <p class="hint" id="voCount"></p>
+        <label class="row">Stem <select id="voVoice"></select> <button id="voVoicePv" class="small" title="Voorbeeld van deze stem beluisteren">▶</button></label>
+        <p class="hint" id="voVoiceDesc"></p>
+        <label class="row">Model <select id="voModel"></select></label>
+        <label class="row">Snelheid <input id="voSpeed" type="range" min="0.7" max="1.2" step="0.05" value="1" /> <span id="voSpeedTxt" class="hint"></span></label>
+        <label class="row">Stabiliteit <input id="voStab" type="range" min="0" max="1" step="0.05" value="0.5" /> <span id="voStabTxt" class="hint"></span></label>
+        <label class="row"><input id="voPlace" type="checkbox" checked /> Meteen op de afspeelkop zetten</label>
+      </div>
+      <p id="voStatus" class="hint"></p>
+      <div class="actions">
+        <button id="voFolder" class="small">Map met voice-overs</button>
+        <div class="spacer"></div>
+        <button id="voClose">Sluiten</button>
+        <button id="voGo" class="primary hidden" title="Ctrl+Enter">Maken</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
   <script src="app.js"></script>
+  <script src="voiceover.js"></script>
 </body>
 </html>

@@ -556,11 +556,11 @@ function renderSfxLibrary() {
     row.className = 'sfxitem' + (previewKey === e.libId ? ' playing' : '');
     row.draggable = true;
     row.title = e.name;
-    const own = e.libId.startsWith('user:');
+    const own = /^(user|voice):/.test(e.libId);
     row.innerHTML = `<button class="pv" title="Beluisteren">▶</button><span class="nm"></span><span class="d">${e.duration.toFixed(1)}s</span>` +
-      (own ? '<button class="del" title="Uit Mijn geluiden verwijderen">🗑</button>' : '') + '<button class="add" title="Op de afspeelkop zetten">+</button>';
+      (own ? '<button class="del" title="Verwijderen">🗑</button>' : '') + '<button class="add" title="Op de afspeelkop zetten">+</button>';
     if (own) row.querySelector('.del').onclick = async () => {
-      if (!(await window.api.confirm(`"${e.name}" verwijderen uit Mijn geluiden?`))) return;
+      if (!(await window.api.confirm(`"${e.name}" verwijderen uit ${e.category}?`))) return;
       const list = await window.api.sfxDelete(e.libId);
       if (list) loadSfxLibrary(list);
     };

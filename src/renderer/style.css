@@ -119,3 +119,12 @@ button.hot { background: #3a2140; border-color: #8e44d6; }
 .vritem button { padding: 3px 8px; font-size: 11px; }
 .vritem.done .add { background: #2f9466; border-color: #2f9466; }
 .sfxitem .del { color: #ff8a8d; }
+#voiceModal textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; background: #15161c; color: inherit; border: 1px solid #2a2c36; border-radius: 6px; padding: 8px; }
+#voiceModal select { flex: 1; min-width: 0; }
+#voiceModal .actions .spacer { flex: 1; }
+#voiceModal .actions.left { justify-content: flex-start; }
+#voiceModal .row { gap: 8px; }
+#voiceModal label.row { justify-content: flex-start; }
+#voiceModal label.row input[type=range] { flex: 1; }
+#voiceModal a { color: #ff8a8d; }
+#voiceModal .hint b { color: #ddd; }

@@ -23,5 +23,12 @@ contextBridge.exposeInMainWorld('api', {
   openSearch: (site, q) => ipcRenderer.invoke('open-search', site, q),
   sfxDelete: (libId) => ipcRenderer.invoke('sfx-delete', libId),
   onLinkStatus: (cb) => ipcRenderer.on('link-status', (_e, m) => cb(m)),
+  voiceKeyStatus: () => ipcRenderer.invoke('voice-key-status'),
+  voiceKeySave: (key) => ipcRenderer.invoke('voice-key-save', key),
+  voiceKeyClear: () => ipcRenderer.invoke('voice-key-clear'),
+  voiceOptions: () => ipcRenderer.invoke('voice-options'),
+  voiceGenerate: (opts) => ipcRenderer.invoke('voice-generate', opts),
+  voiceOpenFolder: () => ipcRenderer.invoke('voice-open-folder'),
+  openElevenLabsKeys: () => ipcRenderer.invoke('open-elevenlabs-keys'),
   onExportProgress: (cb) => ipcRenderer.on('export-progress', (_e, p) => cb(p)),
 });
