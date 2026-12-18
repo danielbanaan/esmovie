@@ -114,11 +114,11 @@
 
       <div class="pane hidden" id="pane-trans">
         <div id="transitionsPanel">
-          <div class="paneempty" id="transEmpty">
-            <div class="big-ic">⧉</div>
-            <p><b>Overgangen</b></p>
-            <p class="hint">Overgangen tussen clips komen hier.</p>
-          </div>
+          <p class="hint">Klik op een overgang om hem bij de geselecteerde knip te zetten, of sleep hem naar een <b>+</b> tussen twee clips in de tijdlijn. Beweeg de muis erover voor een voorbeeld.</p>
+          <div id="transGrid" class="transgrid"></div>
+          <h3>Begin en einde</h3>
+          <label class="row check"><input type="checkbox" id="fadeIn" /> <span>Begin met fade-in vanuit zwart</span></label>
+          <label class="row check"><input type="checkbox" id="fadeOut" /> <span>Eindig met fade-out naar zwart</span></label>
         </div>
       </div>
     </section>
@@ -129,7 +129,9 @@
         <div class="stagewrap" id="stageWrap">
           <div class="stage" id="stage">
             <video id="video" preload="auto"></video>
+            <video id="video2" preload="auto"></video>
             <div class="overlay" id="overlay"></div>
+            <div class="fadelayer" id="fadeLayer"></div>
             <div class="empty" id="emptyMsg">Voeg clips toe aan de tijdlijn om te beginnen</div>
           </div>
         </div>
@@ -170,6 +172,21 @@
           </label>
           <label class="row">Kleur <input id="iTColor" type="color" value="#ffffff" /></label>
         </div>
+        <div id="inspTrans" class="hidden">
+          <div class="clipname">⧓ Overgang</div>
+          <p class="hint" id="iTrInfo"></p>
+          <label class="row">Soort <select id="iTrType"></select></label>
+          <div id="iTrDurRow">
+            <label class="row">Duur <input id="iTrDur" type="range" min="0.2" max="3" step="0.1" value="0.8" /></label>
+            <span class="hint" id="iTrDurTxt"></span>
+          </div>
+          <div>
+            <button id="iTrPreview" class="small">▶ Bekijk overgang</button>
+            <button id="iTrAll" class="small">Tussen alle clips zetten</button>
+            <button id="iTrRemove" class="small danger">Verwijderen</button>
+          </div>
+          <p class="hint">Tijdens een overgang lopen de twee clips even over elkaar heen, dus de video wordt iets korter.</p>
+        </div>
         <div id="inspSfx" class="hidden">
           <div class="clipname" id="iSfxName"></div>
           <p class="hint" id="iSfxLen"></p>
@@ -187,7 +204,7 @@
   <footer class="timeline">
     <div class="tlbar">
       <button id="btnSplit" class="small" title="Knip de clip op de afspeelkop (S)">✂ Knippen</button>
-      <button id="btnDelete" class="small" title="Verwijder geselecteerde clip, tekst of effect (Delete)">🗑 Verwijderen</button>
+      <button id="btnDelete" class="small" title="Verwijder geselecteerde clip, tekst, effect of overgang (Delete)">🗑 Verwijderen</button>
       <button id="btnAddText" class="small" title="Tekst op de afspeelkop zetten">T+ Tekst</button>
       <span class="hint tlhint">Sleep clips om de volgorde te wijzigen · sleep aan de randen om in te korten</span>
       <div class="spacer"></div>
