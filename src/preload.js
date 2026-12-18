@@ -23,5 +23,6 @@ contextBridge.exposeInMainWorld('api', {
   openSearch: (site, q) => ipcRenderer.invoke('open-search', site, q),
   sfxDelete: (libId) => ipcRenderer.invoke('sfx-delete', libId),
   onLinkStatus: (cb) => ipcRenderer.on('link-status', (_e, m) => cb(m)),
+  fxAudio: (file, audioId) => ipcRenderer.invoke('fx-audio', file, audioId),
   onExportProgress: (cb) => ipcRenderer.on('export-progress', (_e, p) => cb(p)),
 });

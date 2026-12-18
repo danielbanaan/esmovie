@@ -215,3 +215,14 @@ ipcMain.handle('sfx-delete', async (_e, libId) => {
   fs.rmSync(file, { force: true });
   return sfxLibrary();
 });
+
+// ---------- Clip-effecten (preview van geluid-effecten) ----------
+ipcMain.handle('fx-audio', async (_e, file, audioId) => {
+  try {
+    const { renderFxAudio } = require('./fxaudio');
+    const out = await renderFxAudio(ffmpegPath, path.join(app.getPath('userData'), 'fx-cache'), file, audioId);
+    return { ok: true, url: toUrl(out) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});

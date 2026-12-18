@@ -140,3 +140,13 @@ label.row.check { justify-content: flex-start; margin: 4px 0; cursor: pointer; }
 .junction.has { background: repeating-linear-gradient(135deg, #f5b301cc 0 6px, #e09a00cc 6px 12px); color: #1b1c23; border: 2px solid transparent; }
 .junction.has.drop { border-color: #ff5a5f; }
 .junction.selected { border: 2px solid #fff; }
+
+/* Clip-effecten */
+#inspFx { margin-top: 14px; border-top: 1px solid #2a2c36; padding-top: 4px; }
+.fxlabel { font-weight: 600; margin: 10px 0 4px; color: #c8cad6; }
+.fxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.fxchip { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; font-size: 11px; line-height: 1.15; text-align: center; }
+.fxchip .ic { font-size: 18px; }
+.fxchip.on { background: #ff5a5f; border-color: #ff5a5f; color: #fff; font-weight: 600; }
+.fxbadges { font-size: 11px; white-space: nowrap; overflow: hidden; }
+.fxvignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.85) 100%); }
