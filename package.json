@@ -1,0 +1,53 @@
+{
+  "name": "esmovie",
+  "productName": "Esmovie",
+  "version": "0.2.1",
+  "updateRepo": "danielbanaan/esmovie",
+  "description": "Eenvoudige vlog-editor",
+  "main": "src/main.js",
+  "author": "Esmovie",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win zip --x64"
+  },
+  "build": {
+    "appId": "app.esmovie.editor",
+    "productName": "Esmovie",
+    "files": [
+      "src/**/*",
+      "!src/assets/sfx/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/win",
+        "to": ".",
+        "filter": [
+          "ffmpeg.exe"
+        ]
+      },
+      {
+        "from": "src/assets/font.ttf",
+        "to": "font.ttf"
+      },
+      {
+        "from": "src/assets/sfx",
+        "to": "sfx"
+      }
+    ],
+    "win": {
+      "target": "zip", "artifactName": "Esmovie-${version}-Windows.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

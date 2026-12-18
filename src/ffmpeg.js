@@ -1,0 +1,176 @@
+// Alles wat met FFmpeg te maken heeft: bestanden uitlezen en de export-opdracht bouwen.
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const FPS = 30;
+const FORMATS = {
+  landscape: { w: 1920, h: 1080 },
+  portrait: { w: 1080, h: 1920 },
+  square: { w: 1080, h: 1080 },
+};
+// Tekstgrootte als deel van de kortste beeldzijde (zelfde formule als in de preview).
+const TEXT_SIZES = { small: 0.045, medium: 0.07, large: 0.1 };
+function textSize(W, H, size, text) {
+  const base = Math.min(W, H) * (TEXT_SIZES[size] || TEXT_SIZES.medium);
+  const fit = (W * 0.9) / (Math.max(1, [...text].length) * 0.68); // lange tekst kleiner maken zodat hij past
+  return Math.max(8, Math.round(Math.min(base, fit)));
+}
+
+function runFfmpeg(ffmpegPath, args, opts = {}) {
+  return spawn(ffmpegPath, args, { windowsHide: true, ...opts });
+}
+
+// Leest duur en of er geluid in zit, door de uitvoer van `ffmpeg -i` te lezen.
+function probe(ffmpegPath, file) {
+  return new Promise((resolve, reject) => {
+    const p = runFfmpeg(ffmpegPath, ['-hide_banner', '-i', file]);
+    let err = '';
+    p.stderr.on('data', (d) => (err += d.toString()));
+    p.on('error', reject);
+    p.on('close', () => {
+      const m = err.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+      if (!m) return reject(new Error('Kan dit bestand niet lezen: ' + path.basename(file)));
+      const duration = +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]);
+      resolve({
+        duration,
+        hasVideo: /Stream #.*Video:/.test(err) && !/Video: (mjpeg|png).*attached pic/.test(err),
+        hasAudio: /Stream #.*Audio:/.test(err),
+      });
+    });
+  });
+}
+
+const num = (x) => Number(x).toFixed(3);
+
+// Bouwt de FFmpeg-argumenten voor de export. `workDir` is een tijdelijke map
+// waarin de tekstbestanden en het lettertype staan (zo hoeven we geen paden te escapen).
+function buildExport(project, outFile, workDir, fontSrc) {
+  const fmt = FORMATS[project.format] || FORMATS.landscape;
+  const { w: W, h: H } = fmt;
+  const clips = project.clips.filter((c) => c.out - c.in > 0.05);
+  if (!clips.length) throw new Error('De tijdlijn is leeg.');
+  const clipVol = project.clipVolume ?? 1;
+
+  const args = ['-y', '-hide_banner', '-nostdin'];
+  const f = [];
+  let total = 0;
+
+  clips.forEach((c, i) => {
+    const d = c.out - c.in;
+    total += d;
+    args.push('-ss', num(c.in), '-t', num(d), '-i', c.path);
+    f.push(
+      `[${i}:v]trim=duration=${num(d)},setpts=PTS-STARTPTS,` +
+        `scale=${W}:${H}:force_original_aspect_ratio=decrease,` +
+        `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${FPS},format=yuv420p[v${i}]`
+    );
+    if (c.hasAudio) {
+      f.push(
+        `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+          `apad=whole_dur=${num(d)},atrim=duration=${num(d)},asetpts=PTS-STARTPTS,volume=${clipVol}[a${i}]`
+      );
+    } else {
+      f.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${num(d)},aformat=sample_fmts=fltp[a${i}]`);
+    }
+  });
+
+  f.push(clips.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${clips.length}:v=1:a=1[vc][ac]`);
+
+  // Teksten
+  fs.copyFileSync(fontSrc, path.join(workDir, 'font.ttf'));
+  const texts = (project.texts || []).filter((t) => t.text && t.text.trim() && t.end > t.start);
+  if (texts.length) {
+    const parts = texts.map((t, k) => {
+      fs.writeFileSync(path.join(workDir, `t${k}.txt`), t.text.trim(), 'utf8');
+      const size = textSize(W, H, t.size, t.text.trim());
+      const margin = Math.round(H * 0.08);
+      const y =
+        t.position === 'top' ? `${margin}` : t.position === 'center' ? '(h-text_h)/2' : `h-text_h-${margin}`;
+      const color = /^#[0-9a-f]{6}$/i.test(t.color || '') ? '0x' + t.color.slice(1) : 'white';
+      return (
+        `drawtext=fontfile=font.ttf:textfile=t${k}.txt:expansion=none:fontsize=${size}:fontcolor=${color}` +
+        `:borderw=${Math.max(2, Math.round(size * 0.06))}:bordercolor=black@0.8` +
+        `:x=(w-text_w)/2:y=${y}:enable='between(t,${num(t.start)},${num(t.end)})'`
+      );
+    });
+    f.push(`[vc]${parts.join(',')}[vout]`);
+  } else {
+    f.push('[vc]null[vout]');
+  }
+
+  // Achtergrondmuziek (wordt herhaald als hij korter is dan de video, en vervaagt aan het eind)
+  if (project.music && project.music.path) {
+    const mi = clips.length;
+    args.push('-stream_loop', '-1', '-i', project.music.path);
+    const fade = Math.min(2, total / 4);
+    f.push(
+      `[${mi}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=duration=${num(total)},` +
+        `asetpts=PTS-STARTPTS,volume=${project.music.volume ?? 0.5},afade=t=out:st=${num(total - fade)}:d=${num(fade)}[m]`
+    );
+  }
+
+  // Geluidseffecten: elk effect op zijn eigen tijd en volume, gemixt over de rest heen.
+  let next = clips.length + (project.music && project.music.path ? 1 : 0);
+  const sfx = (project.sfx || []).filter((s) => s.path && s.start < total - 0.01);
+  const sfxLabels = sfx.map((s, k) => {
+    args.push('-i', s.path);
+    const ms = Math.max(0, Math.round(s.start * 1000));
+    f.push(
+      `[${next++}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+        `volume=${Number(s.volume ?? 1).toFixed(2)},adelay=${ms}:all=1[s${k}]`
+    );
+    return `[s${k}]`;
+  });
+
+  const mixIn = ['[ac]', ...(project.music && project.music.path ? ['[m]'] : []), ...sfxLabels];
+  if (mixIn.length > 1) f.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0[aout]`);
+  else f.push('[ac]anull[aout]');
+
+  fs.writeFileSync(path.join(workDir, 'filter.txt'), f.join(';\n'), 'utf8');
+  args.push(
+    '-filter_complex_script', 'filter.txt',
+    '-map', '[vout]', '-map', '[aout]',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
+    '-t', num(total),
+    outFile
+  );
+  return { args, total };
+}
+
+// Start de export; roept onProgress(0..1) aan. Geeft { promise, cancel } terug.
+function exportVideo(ffmpegPath, project, outFile, fontSrc, onProgress) {
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'esmovie-'));
+  const { args, total } = buildExport(project, path.resolve(outFile), workDir, fontSrc);
+  const p = runFfmpeg(ffmpegPath, args, { cwd: workDir });
+  let log = '';
+  let cancelled = false;
+  const promise = new Promise((resolve, reject) => {
+    p.stderr.on('data', (d) => {
+      const s = d.toString();
+      log = (log + s).slice(-8000);
+      const m = s.match(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/);
+      if (m && onProgress) onProgress(Math.min(1, (+m[1] * 3600 + +m[2] * 60 + parseFloat(m[3])) / total));
+    });
+    p.on('error', reject);
+    p.on('close', (code) => {
+      fs.rmSync(workDir, { recursive: true, force: true });
+      if (cancelled) {
+        fs.rmSync(outFile, { force: true });
+        reject(new Error('Export geannuleerd.'));
+      } else if (code === 0) resolve(outFile);
+      else reject(new Error('Export mislukt.\n\n' + log.split('\n').slice(-12).join('\n')));
+    });
+  });
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true;
+      p.kill();
+    },
+  };
+}
+
+module.exports = { probe, buildExport, exportVideo, FORMATS, TEXT_SIZES, textSize };

@@ -1,0 +1,212 @@
+[
+ {
+  "id": "boom",
+  "name": "Boom (dramatische bas)",
+  "category": "Impact",
+  "file": "boom.wav",
+  "duration": 2.5
+ },
+ {
+  "id": "impact",
+  "name": "Harde klap (impact)",
+  "category": "Impact",
+  "file": "impact.wav",
+  "duration": 2.52
+ },
+ {
+  "id": "subdrop",
+  "name": "Bass drop",
+  "category": "Impact",
+  "file": "subdrop.wav",
+  "duration": 2.0
+ },
+ {
+  "id": "braam",
+  "name": "Bwaaam (spanning)",
+  "category": "Impact",
+  "file": "braam.wav",
+  "duration": 3.97
+ },
+ {
+  "id": "whoosh",
+  "name": "Whoosh",
+  "category": "Overgang",
+  "file": "whoosh.wav",
+  "duration": 0.89
+ },
+ {
+  "id": "swoosh",
+  "name": "Snelle swoosh",
+  "category": "Overgang",
+  "file": "swoosh.wav",
+  "duration": 0.39
+ },
+ {
+  "id": "riser",
+  "name": "Riser (opbouw)",
+  "category": "Overgang",
+  "file": "riser.wav",
+  "duration": 2.5
+ },
+ {
+  "id": "glitch",
+  "name": "Glitch",
+  "category": "Overgang",
+  "file": "glitch.wav",
+  "duration": 0.65
+ },
+ {
+  "id": "scratch",
+  "name": "Plaat-kras (record scratch)",
+  "category": "Overgang",
+  "file": "scratch.wav",
+  "duration": 1.2
+ },
+ {
+  "id": "sadtrombone",
+  "name": "Wah wah wahhh (fail)",
+  "category": "Grappig",
+  "file": "sadtrombone.wav",
+  "duration": 3.24
+ },
+ {
+  "id": "airhorn",
+  "name": "Toeter (air horn)",
+  "category": "Grappig",
+  "file": "airhorn.wav",
+  "duration": 1.7
+ },
+ {
+  "id": "boing",
+  "name": "Boing",
+  "category": "Grappig",
+  "file": "boing.wav",
+  "duration": 0.9
+ },
+ {
+  "id": "rimshot",
+  "name": "Ba-dum-tss",
+  "category": "Grappig",
+  "file": "rimshot.wav",
+  "duration": 2.0
+ },
+ {
+  "id": "slideup",
+  "name": "Fluitje omhoog",
+  "category": "Grappig",
+  "file": "slideup.wav",
+  "duration": 0.9
+ },
+ {
+  "id": "slidedown",
+  "name": "Fluitje omlaag (vallen)",
+  "category": "Grappig",
+  "file": "slidedown.wav",
+  "duration": 1.1
+ },
+ {
+  "id": "crickets",
+  "name": "Krekels (ongemakkelijke stilte)",
+  "category": "Grappig",
+  "file": "crickets.wav",
+  "duration": 3.67
+ },
+ {
+  "id": "dundun",
+  "name": "Dun dun duuun (drama)",
+  "category": "Grappig",
+  "file": "dundun.wav",
+  "duration": 3.34
+ },
+ {
+  "id": "pew",
+  "name": "Pew (laser)",
+  "category": "Grappig",
+  "file": "pew.wav",
+  "duration": 0.25
+ },
+ {
+  "id": "pop",
+  "name": "Pop",
+  "category": "Tekst & UI",
+  "file": "pop.wav",
+  "duration": 0.09
+ },
+ {
+  "id": "ding",
+  "name": "Ding",
+  "category": "Tekst & UI",
+  "file": "ding.wav",
+  "duration": 1.6
+ },
+ {
+  "id": "notification",
+  "name": "Melding (pling)",
+  "category": "Tekst & UI",
+  "file": "notification.wav",
+  "duration": 0.99
+ },
+ {
+  "id": "correct",
+  "name": "Goed antwoord",
+  "category": "Tekst & UI",
+  "file": "correct.wav",
+  "duration": 1.06
+ },
+ {
+  "id": "wrong",
+  "name": "Fout (zoemer)",
+  "category": "Tekst & UI",
+  "file": "wrong.wav",
+  "duration": 0.7
+ },
+ {
+  "id": "typing",
+  "name": "Typen (typemachine)",
+  "category": "Tekst & UI",
+  "file": "typing.wav",
+  "duration": 1.6
+ },
+ {
+  "id": "camera",
+  "name": "Camera-klik",
+  "category": "Tekst & UI",
+  "file": "camera.wav",
+  "duration": 0.16
+ },
+ {
+  "id": "kaching",
+  "name": "Ka-ching (geld)",
+  "category": "Tekst & UI",
+  "file": "kaching.wav",
+  "duration": 1.35
+ },
+ {
+  "id": "heartbeat",
+  "name": "Hartslag",
+  "category": "Spanning",
+  "file": "heartbeat.wav",
+  "duration": 1.37
+ },
+ {
+  "id": "ticktock",
+  "name": "Tik-tak (klok)",
+  "category": "Spanning",
+  "file": "ticktock.wav",
+  "duration": 1.52
+ },
+ {
+  "id": "drumroll",
+  "name": "Tromgeroffel + bekken",
+  "category": "Spanning",
+  "file": "drumroll.wav",
+  "duration": 2.6
+ },
+ {
+  "id": "tada",
+  "name": "Ta-daa!",
+  "category": "Spanning",
+  "file": "tada.wav",
+  "duration": 2.27
+ }
+]

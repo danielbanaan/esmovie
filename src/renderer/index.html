@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; font-src 'self' file:" />
+  <title>Esmovie</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo">Es<span>movie</span></div>
+    <button id="btnOpen" title="Een opgeslagen project openen">Openen</button>
+    <button id="btnSave" title="Project opslaan (Ctrl+S)">Opslaan</button>
+    <button id="btnUndo" title="Ongedaan maken (Ctrl+Z)">↶</button>
+    <button id="btnRedo" title="Opnieuw (Ctrl+Y)">↷</button>
+    <div class="spacer"></div>
+    <label class="fmt">Formaat
+      <select id="format">
+        <option value="landscape">Liggend 16:9 (YouTube)</option>
+        <option value="portrait">Staand 9:16 (TikTok/Reels)</option>
+        <option value="square">Vierkant 1:1</option>
+      </select>
+    </label>
+    <button id="btnUpdate" title="Controleren op een nieuwe versie">Updates</button>
+    <button id="btnExport" class="primary">Exporteren naar MP4</button>
+  </header>
+
+  <div id="updateBar" class="updatebar hidden">
+    <span id="updText"></span>
+    <div class="bar small"><div id="updBar"></div></div>
+    <button id="updNow" class="primary small">Nu bijwerken</button>
+    <button id="updLater" class="small">Later</button>
+  </div>
+  <main class="workspace">
+    <aside class="panel left">
+      <h3>Media</h3>
+      <button id="btnAddClips" class="big">+ Clips toevoegen</button>
+      <p class="hint">Of sleep videobestanden naar dit venster.</p>
+      <button id="btnAddText" class="big">+ Tekst toevoegen</button>
+      <p class="hint">Tekst komt op de plek van de afspeelkop.</p>
+
+      <h3>Geluid</h3>
+      <label class="row">Geluid van clips <input id="clipVolume" type="range" min="0" max="1.5" step="0.05" value="1" /></label>
+      <div id="musicBox">
+        <button id="btnMusic" class="big">♪ Achtergrondmuziek kiezen</button>
+        <div id="musicInfo" class="hidden">
+          <div class="musicname" id="musicName"></div>
+          <label class="row">Volume muziek <input id="musicVolume" type="range" min="0" max="1.5" step="0.05" value="0.4" /></label>
+          <button id="btnMusicRemove" class="small danger">Muziek verwijderen</button>
+        </div>
+      </div>
+
+      <h3>Geluidseffecten</h3>
+      <input id="sfxSearch" type="search" placeholder="Zoeken… (boom, whoosh, ding)" />
+      <select id="sfxCat"><option value="">Alle categorieën</option></select>
+      <div id="sfxList" class="sfxlist"></div>
+      <p class="hint">▶ = beluisteren · <b>+</b> = op de afspeelkop zetten · of sleep een effect naar de tijdlijn.</p>
+      <button id="btnSfxImport" class="big">+ Eigen geluiden importeren</button>
+      <button id="btnSfxFolder" class="small">Map met eigen geluiden openen</button>
+    </aside>
+
+    <section class="center">
+      <div class="stagewrap" id="stageWrap">
+        <div class="stage" id="stage">
+          <video id="video" preload="auto"></video>
+          <div class="overlay" id="overlay"></div>
+          <div class="empty" id="emptyMsg">Voeg clips toe om te beginnen</div>
+        </div>
+      </div>
+      <div class="transport">
+        <button id="btnStart" title="Naar begin (Home)">⏮</button>
+        <button id="btnPlay" class="play" title="Afspelen / pauzeren (spatie)">▶</button>
+        <span class="time"><span id="tNow">0:00.0</span> / <span id="tTotal">0:00.0</span></span>
+        <div class="spacer"></div>
+        <button id="btnSplit" title="Knip de clip op de afspeelkop (S)">✂ Knippen</button>
+        <button id="btnDelete" title="Verwijder geselecteerde clip of tekst (Delete)">🗑 Verwijderen</button>
+      </div>
+    </section>
+
+    <aside class="panel right" id="inspector">
+      <h3>Eigenschappen</h3>
+      <p class="hint" id="inspEmpty">Klik op een clip of tekst in de tijdlijn om die aan te passen.</p>
+      <div id="inspClip" class="hidden">
+        <div class="clipname" id="iClipName"></div>
+        <p class="hint" id="iClipLen"></p>
+        <label class="row">Begin (sec) <input id="iIn" type="number" step="0.1" min="0" /></label>
+        <label class="row">Einde (sec) <input id="iOut" type="number" step="0.1" min="0" /></label>
+        <button id="iSetIn" class="small">Begin = afspeelkop</button>
+        <button id="iSetOut" class="small">Einde = afspeelkop</button>
+        <p class="hint">Tip: sleep ook aan de randen van een clip in de tijdlijn om hem korter te maken. Sleep de clip zelf om de volgorde te veranderen.</p>
+      </div>
+      <div id="inspText" class="hidden">
+        <label class="col">Tekst <input id="iText" type="text" maxlength="120" /></label>
+        <label class="row">Van (sec) <input id="iTStart" type="number" step="0.1" min="0" /></label>
+        <label class="row">Tot (sec) <input id="iTEnd" type="number" step="0.1" min="0" /></label>
+        <label class="row">Plaats
+          <select id="iTPos"><option value="top">Boven</option><option value="center">Midden</option><option value="bottom">Onder</option></select>
+        </label>
+        <label class="row">Grootte
+          <select id="iTSize"><option value="small">Klein</option><option value="medium">Middel</option><option value="large">Groot</option></select>
+        </label>
+        <label class="row">Kleur <input id="iTColor" type="color" value="#ffffff" /></label>
+      </div>
+      <div id="inspSfx" class="hidden">
+        <div class="clipname" id="iSfxName"></div>
+        <p class="hint" id="iSfxLen"></p>
+        <label class="row">Start (sec) <input id="iSStart" type="number" step="0.05" min="0" /></label>
+        <button id="iSSetStart" class="small">Start = afspeelkop</button>
+        <label class="row">Volume <input id="iSVol" type="range" min="0" max="2" step="0.05" value="1" /></label>
+        <span class="hint" id="iSVolTxt"></span>
+        <div><button id="iSPreview" class="small">▶ Beluisteren</button></div>
+        <p class="hint">Sleep het effect in de tijdlijn om het te verplaatsen.</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="timeline">
+    <div class="tlbar">
+      <strong>Tijdlijn</strong>
+      <span class="hint">Klik om de afspeelkop te verplaatsen · sleep clips om de volgorde te wijzigen · sleep aan de randen om in te korten</span>
+      <div class="spacer"></div>
+      <label class="row">Zoom <input id="zoom" type="range" min="2" max="200" step="1" value="40" /></label>
+    </div>
+    <div class="tlscroll" id="tlScroll">
+      <div class="tlinner" id="tlInner">
+        <div class="ruler" id="ruler"></div>
+        <div class="track" id="trackVideo"><span class="tracklabel">Video</span></div>
+        <div class="track small" id="trackText"><span class="tracklabel">Tekst</span></div>
+        <div class="track sfx" id="trackSfx"><span class="tracklabel">Effecten</span></div>
+        <div class="track small" id="trackMusic"><span class="tracklabel">Muziek</span></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
+    </div>
+  </footer>
+
+  <div class="modal hidden" id="exportModal">
+    <div class="box">
+      <h2 id="exTitle">Bezig met exporteren…</h2>
+      <div class="bar"><div id="exBar"></div></div>
+      <p id="exMsg">0%</p>
+      <pre id="exErr" class="hidden"></pre>
+      <div class="actions">
+        <button id="exCancel">Annuleren</button>
+        <button id="exShow" class="primary hidden">Toon in map</button>
+        <button id="exClose" class="hidden">Sluiten</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
