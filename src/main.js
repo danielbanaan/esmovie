@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const { probe, exportVideo } = require('./ffmpeg');
+const voiceover = require('./voiceover');
 
 const isWin = process.platform === 'win32';
 const ffmpegPath = app.isPackaged && isWin ? path.join(process.resourcesPath, 'ffmpeg.exe') : 'ffmpeg';
@@ -122,22 +123,28 @@ async function sfxLibrary() {
   } catch (err) {
     console.error('Geen ingebouwde effecten gevonden', err);
   }
-  const dir = userSfxDir();
+  const own = await scanAudioDir(userSfxDir(), 'user:', 'Mijn geluiden');
+  const voices = await scanAudioDir(voiceover.voiceDir(), 'voice:', 'Voice-overs');
+  return voices.concat(list, own);
+}
+
+// Alle geluiden in een map als bibliotheek-items (eigen geluiden, voice-overs).
+async function scanAudioDir(dir, prefix, category) {
   fs.mkdirSync(dir, { recursive: true });
   const files = fs.readdirSync(dir).filter((f) => new RegExp('\\.(' + AUDIO_EXT.join('|') + ')$', 'i').test(f)).sort();
-  const own = await Promise.all(
+  const items = await Promise.all(
     files.map(async (f) => {
       const p = path.join(dir, f);
       try {
         const info = await probe(ffmpegPath, p);
         if (!info.hasAudio) return null;
-        return { libId: 'user:' + f, name: f.replace(/\.[^.]+$/, ''), category: 'Mijn geluiden', duration: info.duration, path: p, url: toUrl(p) };
+        return { libId: prefix + f, name: f.replace(/\.[^.]+$/, ''), category, duration: info.duration, path: p, url: toUrl(p) };
       } catch {
         return null;
       }
     })
   );
-  return list.concat(own.filter(Boolean));
+  return items.filter(Boolean);
 }
 
 ipcMain.handle('sfx-library', () => sfxLibrary());
@@ -210,12 +217,47 @@ ipcMain.handle('open-search', (_e, site, q) => {
   return shell.openExternal(url);
 });
 ipcMain.handle('sfx-delete', async (_e, libId) => {
-  if (!String(libId).startsWith('user:')) return null;
-  const file = path.join(userSfxDir(), path.basename(String(libId).slice(5)));
+  const id = String(libId);
+  const dir = id.startsWith('user:') ? userSfxDir() : id.startsWith('voice:') ? voiceover.voiceDir() : null;
+  if (!dir) return null;
+  const file = path.join(dir, path.basename(id.slice(id.indexOf(':') + 1)));
   fs.rmSync(file, { force: true });
   return sfxLibrary();
 });
 
+// ---------- Voice-over (ElevenLabs) ----------
+// De sleutel zelf gaat nooit naar het venster; alleen of er een is en een gemaskeerde versie.
+const voiceErr = (fn) => async (...a) => {
+  try {
+    return { ok: true, ...(await fn(...a)) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+};
+ipcMain.handle('voice-key-status', () => {
+  const k = voiceover.readKey();
+  return { hasKey: !!k, masked: voiceover.mask(k) };
+});
+ipcMain.handle('voice-key-save', voiceErr(async (_e, key) => {
+  await voiceover.testKey(key);
+  voiceover.saveKey(key);
+  return { masked: voiceover.mask(voiceover.readKey()) };
+}));
+ipcMain.handle('voice-key-clear', () => { voiceover.clearKey(); return { ok: true }; });
+ipcMain.handle('voice-options', voiceErr(async () => {
+  const [voices, models, account] = await Promise.all([voiceover.voices(), voiceover.models(), voiceover.account()]);
+  return { voices, models, account };
+}));
+ipcMain.handle('voice-generate', voiceErr(async (_e, opts) => {
+  const file = await voiceover.generate(opts || {});
+  const library = await sfxLibrary();
+  return { libId: 'voice:' + path.basename(file), library };
+}));
+ipcMain.handle('voice-open-folder', () => {
+  fs.mkdirSync(voiceover.voiceDir(), { recursive: true });
+  return shell.openPath(voiceover.voiceDir());
+});
+ipcMain.handle('open-elevenlabs-keys', () => shell.openExternal('https://elevenlabs.io/app/settings/api-keys'));
 // ---------- Mediabrowser: miniaturen en achtergronden ----------
 const media = require('./media');
 ipcMain.handle('media-thumbs', async (_e, file, duration, count) => {
