@@ -556,7 +556,14 @@ function renderSfxLibrary() {
     row.className = 'sfxitem' + (previewKey === e.libId ? ' playing' : '');
     row.draggable = true;
     row.title = e.name;
-    row.innerHTML = `<button class="pv" title="Beluisteren">▶</button><span class="nm"></span><span class="d">${e.duration.toFixed(1)}s</span><button class="add" title="Op de afspeelkop zetten">+</button>`;
+    const own = e.libId.startsWith('user:');
+    row.innerHTML = `<button class="pv" title="Beluisteren">▶</button><span class="nm"></span><span class="d">${e.duration.toFixed(1)}s</span>` +
+      (own ? '<button class="del" title="Uit Mijn geluiden verwijderen">🗑</button>' : '') + '<button class="add" title="Op de afspeelkop zetten">+</button>';
+    if (own) row.querySelector('.del').onclick = async () => {
+      if (!(await window.api.confirm(`"${e.name}" verwijderen uit Mijn geluiden?`))) return;
+      const list = await window.api.sfxDelete(e.libId);
+      if (list) loadSfxLibrary(list);
+    };
     row.querySelector('.nm').textContent = e.name;
     row.querySelector('.pv').onclick = () => previewSound(e.libId, e.url, 1);
     row.querySelector('.add').onclick = () => addSfx(e, t);
@@ -646,6 +653,72 @@ $('btnSfxImport').onclick = async () => {
   renderSfxLibrary();
   toast('Geluiden toegevoegd aan "Mijn geluiden".');
 };
+// Geluid van link
+let busyLink = false;
+window.api.onLinkStatus((m) => { $('lkStatus').textContent = m; $('vrStatus').textContent = m; });
+$('btnLink').onclick = () => { $('linkModal').classList.remove('hidden'); $('lkStatus').textContent = ''; $('lkUrl').focus(); };
+$('lkClose').onclick = () => { if (!busyLink) $('linkModal').classList.add('hidden'); };
+async function fetchSound(opts) {
+  busyLink = true;
+  try {
+    const r = await window.api.sfxFromLink(opts);
+    if (r.ok) {
+      await loadSfxLibrary(r.library);
+      $('sfxCat').value = 'Mijn geluiden';
+      $('sfxSearch').value = '';
+      renderSfxLibrary();
+    }
+    return r;
+  } finally {
+    busyLink = false;
+  }
+}
+$('lkGo').onclick = async () => {
+  if (busyLink) return;
+  $('lkGo').disabled = true;
+  const r = await fetchSound({ url: $('lkUrl').value, name: $('lkName').value, from: $('lkFrom').value, to: $('lkTo').value });
+  $('lkGo').disabled = false;
+  if (r.ok) {
+    $('lkStatus').textContent = `✓ "${r.name}" staat in Mijn geluiden. Plak gerust nog een link.`;
+    ['lkUrl', 'lkName', 'lkFrom', 'lkTo'].forEach((id) => ($(id).value = ''));
+  } else $('lkStatus').textContent = '✗ ' + r.error;
+};
+
+// Top 100 virale geluiden
+let viral = null;
+const viralDone = new Set();
+async function renderViral() {
+  viral = viral || (await window.api.viralList());
+  const q = $('vrSearch').value.trim().toLowerCase();
+  const list = $('vrList');
+  list.innerHTML = '';
+  sfxLib.filter((e) => e.libId.startsWith('user:')).forEach((e) => viralDone.add(e.name));
+  viral.forEach((v, i) => {
+    if (q && !v.name.toLowerCase().includes(q)) return;
+    const row = document.createElement('div');
+    row.className = 'vritem' + (viralDone.has(v.name) ? ' done' : '');
+    row.innerHTML = `<span class="nr">${i + 1}</span><span class="nm"></span><button class="add">${viralDone.has(v.name) ? '✓ Toegevoegd' : '⬇ Toevoegen'}</button><button class="yt">YouTube</button><button class="mi">Myinstants</button>`;
+    row.querySelector('.nm').textContent = v.name;
+    row.querySelector('.yt').onclick = () => window.api.openSearch('youtube', v.q);
+    row.querySelector('.mi').onclick = () => window.api.openSearch('myinstants', v.q);
+    const add = row.querySelector('.add');
+    add.onclick = async () => {
+      if (busyLink) return toast('Even wachten, er wordt al een geluid opgehaald.');
+      add.disabled = true;
+      add.textContent = 'Bezig…';
+      const r = await fetchSound({ query: v.q, name: v.name });
+      add.disabled = false;
+      if (r.ok) { viralDone.add(v.name); $('vrStatus').textContent = `✓ "${r.name}" staat in Mijn geluiden.`; }
+      else $('vrStatus').textContent = '✗ ' + r.error;
+      renderViral();
+    };
+    list.appendChild(row);
+  });
+}
+$('btnViral').onclick = () => { $('viralModal').classList.remove('hidden'); $('vrStatus').textContent = ''; renderViral(); };
+$('vrSearch').oninput = renderViral;
+$('vrClose').onclick = () => $('viralModal').classList.add('hidden');
+
 $('btnSfxFolder').onclick = () => window.api.sfxOpenFolder();
 bindField('iSStart', (v) => { const x = selSfx(); if (x && v !== '') x.start = clamp(+v, 0, Math.max(0, total() - 0.05)); });
 bindField('iSVol', (v) => { const x = selSfx(); if (x) x.volume = +v; });

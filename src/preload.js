@@ -18,5 +18,10 @@ contextBridge.exposeInMainWorld('api', {
   updateInstall: () => ipcRenderer.invoke('update-install'),
   appVersion: () => ipcRenderer.invoke('app-version'),
   onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(p)),
+  sfxFromLink: (opts) => ipcRenderer.invoke('sfx-from-link', opts),
+  viralList: () => ipcRenderer.invoke('viral-list'),
+  openSearch: (site, q) => ipcRenderer.invoke('open-search', site, q),
+  sfxDelete: (libId) => ipcRenderer.invoke('sfx-delete', libId),
+  onLinkStatus: (cb) => ipcRenderer.on('link-status', (_e, m) => cb(m)),
   onExportProgress: (cb) => ipcRenderer.on('export-progress', (_e, p) => cb(p)),
 });

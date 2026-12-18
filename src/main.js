@@ -192,3 +192,26 @@ ipcMain.handle('update-install', async () => {
   }
 });
 ipcMain.handle('app-version', () => app.getVersion());
+
+// ---------- Geluid van link / virale lijst ----------
+const { importSound } = require('./linkimport');
+ipcMain.handle('sfx-from-link', async (_e, opts) => {
+  try {
+    const file = await importSound(ffmpegPath, userSfxDir(), { ...opts }, (msg) => win.webContents.send('link-status', msg));
+    return { ok: true, name: path.basename(file).replace(/\.[^.]+$/, ''), library: await sfxLibrary() };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('viral-list', () => JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'viral.json'), 'utf8')));
+ipcMain.handle('open-search', (_e, site, q) => {
+  const u = encodeURIComponent(String(q));
+  const url = site === 'myinstants' ? `https://www.myinstants.com/en/search/?name=${u}` : `https://www.youtube.com/results?search_query=${u}+sound+effect`;
+  return shell.openExternal(url);
+});
+ipcMain.handle('sfx-delete', async (_e, libId) => {
+  if (!String(libId).startsWith('user:')) return null;
+  const file = path.join(userSfxDir(), path.basename(String(libId).slice(5)));
+  fs.rmSync(file, { force: true });
+  return sfxLibrary();
+});

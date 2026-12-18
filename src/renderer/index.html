@@ -55,6 +55,8 @@
       <select id="sfxCat"><option value="">Alle categorieën</option></select>
       <div id="sfxList" class="sfxlist"></div>
       <p class="hint">▶ = beluisteren · <b>+</b> = op de afspeelkop zetten · of sleep een effect naar de tijdlijn.</p>
+      <button id="btnViral" class="big hot">🔥 Top 100 virale geluiden</button>
+      <button id="btnLink" class="big">🔗 Geluid van link toevoegen</button>
       <button id="btnSfxImport" class="big">+ Eigen geluiden importeren</button>
       <button id="btnSfxFolder" class="small">Map met eigen geluiden openen</button>
     </aside>
@@ -144,6 +146,33 @@
         <button id="exShow" class="primary hidden">Toon in map</button>
         <button id="exClose" class="hidden">Sluiten</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="linkModal">
+    <div class="box">
+      <h2>Geluid van link toevoegen</h2>
+      <p class="hint">Plak een link van YouTube, TikTok, Instagram of een soundboard-site (bijv. myinstants.com). Het geluid komt in <b>Mijn geluiden</b>.</p>
+      <label class="col">Link <input id="lkUrl" type="text" placeholder="https://…" /></label>
+      <label class="col">Naam (mag leeg) <input id="lkName" type="text" maxlength="60" /></label>
+      <label class="row">Alleen een stukje? Van (sec) <input id="lkFrom" type="number" min="0" step="0.1" placeholder="0" /></label>
+      <label class="row">Tot (sec) <input id="lkTo" type="number" min="0" step="0.1" placeholder="einde" /></label>
+      <p id="lkStatus" class="hint"></p>
+      <div class="actions">
+        <button id="lkClose">Sluiten</button>
+        <button id="lkGo" class="primary">Toevoegen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="viralModal">
+    <div class="box wide">
+      <h2>🔥 Top 100 virale geluiden</h2>
+      <p class="hint"><b>⬇ Toevoegen</b> zoekt het geluid op YouTube en zet het in <b>Mijn geluiden</b>. Niet het goede? Verwijder het met 🗑 in de lijst, of zoek zelf via YouTube of Myinstants en plak de link bij "Geluid van link toevoegen".</p>
+      <input id="vrSearch" type="search" placeholder="Zoeken…" style="width:100%" />
+      <div id="vrList" class="vrlist"></div>
+      <p id="vrStatus" class="hint"></p>
+      <div class="actions"><button id="vrClose">Sluiten</button></div>
     </div>
   </div>
 

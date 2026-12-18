@@ -109,3 +109,13 @@ h3:first-child { margin-top: 0; }
 .updatebar .bar { width: 160px; display: none; }
 .updatebar.busy .bar { display: block; }
 .updatebar.busy button { display: none; }
+
+button.hot { background: #3a2140; border-color: #8e44d6; }
+.modal .box.wide { width: 640px; }
+.vrlist { height: 380px; overflow-y: auto; margin-top: 8px; border: 1px solid #2a2c36; border-radius: 6px; }
+.vritem { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid #23252e; }
+.vritem .nr { width: 26px; color: #7d8092; font-size: 11px; }
+.vritem .nm { flex: 1; }
+.vritem button { padding: 3px 8px; font-size: 11px; }
+.vritem.done .add { background: #2f9466; border-color: #2f9466; }
+.sfxitem .del { color: #ff8a8d; }

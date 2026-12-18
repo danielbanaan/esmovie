@@ -1,7 +1,7 @@
-# Esmovie 0.2 – eenvoudige vlog-editor voor Windows
+# Esmovie 0.3 – eenvoudige vlog-editor voor Windows
 
 ## Installeren (Windows 10/11)
-1. Download `Esmovie-0.2.0-Windows.zip`.
+1. Download `Esmovie-0.3.0-Windows.zip`.
 2. Rechtsklik > **Alles uitpakken…** naar bv. `C:\Users\<jij>\Esmovie`.
 3. Dubbelklik op **Esmovie.exe**. Tip: rechtsklik > *Snelkoppeling maken* en zet die op je bureaublad.
 4. Krijg je "Windows heeft uw pc beschermd"? Dat komt doordat de app niet digitaal ondertekend is. Je kunt dat voorkomen door **vóór het uitpakken** te rechtsklikken op de zip > **Eigenschappen** > onderaan **Blokkering opheffen** aanvinken > **OK**, en daarna pas uit te pakken. Heb je al uitgepakt? Klik dan bij de melding op **Meer info** > **Toch uitvoeren**.
@@ -14,6 +14,9 @@
 - **♪ Achtergrondmuziek**: mp3/wav/m4a; wordt herhaald als hij te kort is en vervaagt aan het eind. Volumes apart instelbaar.
 - **Geluidseffecten** (nieuw in 0.2): 30 ingebouwde effecten (boom, whoosh, ding, ba-dum-tss, wah-wah-wahhh, toeter, krekels, ka-ching, riser, glitch…). Klik ▶ om te luisteren, **+** om het effect op de afspeelkop te zetten, of sleep het naar de tijdlijn. In het spoor *Effecten* kun je het verslepen; rechts stel je start en volume (tot 200%) in.
 - **Eigen geluiden**: met **+ Eigen geluiden importeren** zet je je eigen mp3/wav-memegeluiden in de lijst (categorie *Mijn geluiden*). Ze worden gekopieerd naar `%APPDATA%\Esmovie\Mijn geluiden`; je kunt daar ook zelf bestanden in zetten.
+- **🔥 Top 100 virale geluiden** (nieuw in 0.3): lijst met bekende meme-geluiden (vine boom, bruh, emotional damage, metal pipe…). **⬇ Toevoegen** zoekt het geluid op YouTube en zet het in *Mijn geluiden*. Met **YouTube** of **Myinstants** zoek je zelf in je browser.
+- **🔗 Geluid van link toevoegen**: plak een link van YouTube, TikTok, Instagram of een soundboard-site; optioneel alleen een stukje (van/tot seconden). De eerste keer haalt de app de downloadhulp *yt-dlp* op.
+- **Updates**: Esmovie kijkt bij het starten of er een nieuwe versie is en kan zichzelf bijwerken (knop **Updates** rechtsboven).
 - **Formaat**: liggend 16:9, staand 9:16 of vierkant.
 - **Exporteren naar MP4**: 1080p, 30 fps, H.264 + AAC.
 - **Opslaan/Openen**: bewaart je project als `.esmovie` (de videobestanden zelf blijven waar ze staan).
