@@ -44,6 +44,22 @@ function probe(ffmpegPath, file) {
 
 const num = (x) => Number(x).toFixed(3);
 
+// Overgangen tussen clips (namen van het FFmpeg-filter xfade). Zelfde lijst als in src/renderer/app.js.
+const TRANSITIONS = ['fade', 'fadeblack', 'fadewhite', 'dissolve', 'wipeleft', 'wiperight', 'wipeup', 'wipedown',
+  'slideleft', 'slideright', 'slideup', 'slidedown', 'circleopen', 'circleclose', 'radial', 'zoomin'];
+const transType = (c) => (c.trans && TRANSITIONS.includes(c.trans.type) ? c.trans.type : null);
+// Duur van de overgang naar clip i (0 = harde knip). Nooit langer dan de helft van een van beide clips,
+// zodat twee overgangen elkaar niet raken. Zelfde formule als in de preview.
+function transDur(clips, i) {
+  if (i <= 0 || !transType(clips[i])) return 0;
+  const a = clips[i - 1], b = clips[i];
+  return Math.max(0, Math.min(+clips[i].trans.dur || 0, (a.out - a.in) / 2, (b.out - b.in) / 2));
+}
+function videoFades(project, total) {
+  const d = Math.min(1, total / 4);
+  return { in: project.fadeIn ? d : 0, out: project.fadeOut ? d : 0 };
+}
+
 // Bouwt de FFmpeg-argumenten voor de export. `workDir` is een tijdelijke map
 // waarin de tekstbestanden en het lettertype staan (zo hoeven we geen paden te escapen).
 function buildExport(project, outFile, workDir, fontSrc) {
@@ -57,14 +73,18 @@ function buildExport(project, outFile, workDir, fontSrc) {
   const f = [];
   let total = 0;
 
+  // Lengtes in hele frames, zodat de overgangen precies op een frame vallen.
+  const frames = clips.map((c) => Math.max(1, Math.round((c.out - c.in) * FPS)));
+  const transFrames = clips.map((c, i) => Math.round(transDur(clips, i) * FPS));
+
   clips.forEach((c, i) => {
-    const d = c.out - c.in;
-    total += d;
-    args.push('-ss', num(c.in), '-t', num(d), '-i', c.path);
+    const d = frames[i] / FPS;
+    args.push('-ss', num(c.in), '-t', num(d + 0.1), '-i', c.path);
     f.push(
       `[${i}:v]trim=duration=${num(d)},setpts=PTS-STARTPTS,` +
         `scale=${W}:${H}:force_original_aspect_ratio=decrease,` +
-        `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${FPS},format=yuv420p[v${i}]`
+        `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=${FPS},format=yuv420p,` +
+        `tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${frames[i]},setpts=PTS-STARTPTS,settb=AVTB[v${i}]`
     );
     if (c.hasAudio) {
       f.push(
@@ -76,7 +96,35 @@ function buildExport(project, outFile, workDir, fontSrc) {
     }
   });
 
-  f.push(clips.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${clips.length}:v=1:a=1[vc][ac]`);
+  // Clips zonder overgang ertussen worden eerst aan elkaar geplakt (concat);
+  // daarna komen de stukken met een overgang (xfade/acrossfade) samen.
+  const segs = [];
+  clips.forEach((c, i) => {
+    if (i === 0 || transFrames[i] > 0) segs.push({ start: i, trans: i ? transFrames[i] : 0, type: i ? transType(c) : null, idx: [i], frames: 0 });
+    else segs[segs.length - 1].idx.push(i);
+    segs[segs.length - 1].frames += frames[i];
+  });
+  segs.forEach((s, k) => {
+    if (s.idx.length === 1) { s.v = `[v${s.idx[0]}]`; s.a = `[a${s.idx[0]}]`; return; }
+    f.push(s.idx.map((i) => `[v${i}][a${i}]`).join('') + `concat=n=${s.idx.length}:v=1:a=1[sv${k}][sa${k}]`);
+    s.v = `[sv${k}]`; s.a = `[sa${k}]`;
+  });
+  let accV = segs[0].v, accA = segs[0].a, accFrames = segs[0].frames;
+  for (let k = 1; k < segs.length; k++) {
+    const s = segs[k];
+    const outV = k === segs.length - 1 ? '[vc]' : `[xv${k}]`;
+    const outA = k === segs.length - 1 ? '[ac]' : `[xa${k}]`;
+    const td = s.trans / FPS;
+    f.push(`${accV}${s.v}xfade=transition=${s.type}:duration=${num(td)}:offset=${num((accFrames - s.trans) / FPS)}${outV}`);
+    f.push(`${accA}${s.a}acrossfade=d=${num(td)}:c1=tri:c2=tri,asetpts=N/SR/TB${outA}`);
+    accV = outV; accA = outA;
+    accFrames += s.frames - s.trans;
+  }
+  if (segs.length === 1) {
+    f.push(`${accV}null[vc]`);
+    f.push(`${accA}anull[ac]`);
+  }
+  total = accFrames / FPS;
 
   // Teksten
   fs.copyFileSync(fontSrc, path.join(workDir, 'font.ttf'));
@@ -95,10 +143,16 @@ function buildExport(project, outFile, workDir, fontSrc) {
         `:x=(w-text_w)/2:y=${y}:enable='between(t,${num(t.start)},${num(t.end)})'`
       );
     });
-    f.push(`[vc]${parts.join(',')}[vout]`);
+    f.push(`[vc]${parts.join(',')}[vt]`);
   } else {
-    f.push('[vc]null[vout]');
+    f.push('[vc]null[vt]');
   }
+  // Hele video laten in- en uitfaden vanuit/naar zwart
+  const fades = videoFades(project, total);
+  const vf = [];
+  if (fades.in) vf.push(`fade=t=in:st=0:d=${num(fades.in)}`);
+  if (fades.out) vf.push(`fade=t=out:st=${num(total - fades.out)}:d=${num(fades.out)}`);
+  f.push(`[vt]${vf.length ? vf.join(',') : 'null'}[vout]`);
 
   // Achtergrondmuziek (wordt herhaald als hij korter is dan de video, en vervaagt aan het eind)
   if (project.music && project.music.path) {
@@ -125,8 +179,13 @@ function buildExport(project, outFile, workDir, fontSrc) {
   });
 
   const mixIn = ['[ac]', ...(project.music && project.music.path ? ['[m]'] : []), ...sfxLabels];
-  if (mixIn.length > 1) f.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=first:normalize=0[aout]`);
-  else f.push('[ac]anull[aout]');
+  const af = [];
+  if (fades.in) af.push(`afade=t=in:st=0:d=${num(fades.in)}`);
+  if (fades.out) af.push(`afade=t=out:st=${num(total - fades.out)}:d=${num(fades.out)}`);
+  af.unshift(`apad=whole_dur=${num(total)}`, `atrim=duration=${num(total)}`); // altijd precies even lang als het beeld
+  const afs = af.join(',');
+  if (mixIn.length > 1) f.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:duration=longest:normalize=0,${afs}[aout]`);
+  else f.push(`[ac]${afs}[aout]`);
 
   fs.writeFileSync(path.join(workDir, 'filter.txt'), f.join(';\n'), 'utf8');
   args.push(
@@ -173,4 +232,4 @@ function exportVideo(ffmpegPath, project, outFile, fontSrc, onProgress) {
   };
 }
 
-module.exports = { probe, buildExport, exportVideo, FORMATS, TEXT_SIZES, textSize };
+module.exports = { probe, buildExport, exportVideo, FORMATS, TEXT_SIZES, textSize, TRANSITIONS, transDur };

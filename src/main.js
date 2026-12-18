@@ -258,3 +258,18 @@ ipcMain.handle('voice-open-folder', () => {
   return shell.openPath(voiceover.voiceDir());
 });
 ipcMain.handle('open-elevenlabs-keys', () => shell.openExternal('https://elevenlabs.io/app/settings/api-keys'));
+// ---------- Mediabrowser: miniaturen en achtergronden ----------
+const media = require('./media');
+ipcMain.handle('media-thumbs', async (_e, file, duration, count) => {
+  const r = await media.thumbnails(ffmpegPath, path.join(app.getPath('userData'), 'thumbs'), file, duration, count);
+  return r && { times: r.times, urls: r.files.map((f) => (f ? toUrl(f) : null)) };
+});
+ipcMain.handle('make-background', async (_e, spec, format) => {
+  try {
+    const file = await media.background(ffmpegPath, path.join(app.getPath('userData'), 'Achtergronden'), spec, format);
+    const info = await probe(ffmpegPath, file);
+    return { ok: true, path: file, url: toUrl(file), duration: info.duration };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
