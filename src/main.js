@@ -210,6 +210,22 @@ ipcMain.handle('sfx-from-link', async (_e, opts) => {
     return { ok: false, error: err.message };
   }
 });
+// ---------- Video van link (YouTube) ----------
+const { importVideo, cancelVideo } = require('./linkimport');
+const linkVideoDir = () => path.join(app.getPath('videos'), 'Esmovie', "YouTube-video's");
+ipcMain.handle('video-from-link', async (_e, opts) => {
+  try {
+    const file = await importVideo(ffmpegPath, linkVideoDir(), { ...opts }, (msg, pct) => win.webContents.send('video-link-status', { msg, pct }));
+    return { ok: true, path: file, name: path.basename(file) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('video-link-cancel', () => cancelVideo());
+ipcMain.handle('video-link-folder', () => {
+  fs.mkdirSync(linkVideoDir(), { recursive: true });
+  return shell.openPath(linkVideoDir());
+});
 ipcMain.handle('viral-list', () => JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'viral.json'), 'utf8')));
 ipcMain.handle('open-search', (_e, site, q) => {
   const u = encodeURIComponent(String(q));

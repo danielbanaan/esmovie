@@ -42,12 +42,18 @@ async function ensureYtDlp(status) {
   fs.renameSync(tmp, ytDlpPath());
 }
 
-function run(cmd, args) {
+let currentVideo = null; // lopende video-download, zodat hij geannuleerd kan worden
+
+function run(cmd, args, onLine = null, onSpawn = null) {
   return new Promise((resolve) => {
     const p = spawn(cmd, args, { windowsHide: true });
+    if (onSpawn) onSpawn(p);
     let out = '';
     let err = '';
-    p.stdout.on('data', (d) => (out += d));
+    p.stdout.on('data', (d) => {
+      out += d;
+      if (onLine) String(d).split(/[\r\n]+/).forEach((l) => l.trim() && onLine(l.trim()));
+    });
     p.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
     p.on('error', (e) => resolve({ code: -1, out, err: e.message }));
     p.on('close', (code) => resolve({ code, out, err }));
@@ -121,4 +127,86 @@ async function importSound(ffmpegPath, dir, opts, status = () => {}) {
   }
 }
 
-module.exports = { importSound, safeName };
+// ---------- Video van link (YouTube enz.) ----------
+// Liefst H.264 + AAC in mp4 (speelt overal af en exporteert snel), max. 1080p.
+const VIDEO_FORMAT = [
+  'bv*[vcodec^=avc1][height<=1080]+ba[ext=m4a]',
+  'b[ext=mp4][vcodec^=avc1][height<=1080]',
+  'bv*[height<=1080]+ba',
+  'b[height<=1080]',
+  'b',
+].join('/');
+
+const isYouTube = (u) => /(^|\.)(youtube\.com|youtu\.be)$/i.test(new URL(u).hostname);
+
+/**
+ * Haalt een video van een link (YouTube, TikTok, Instagram, Vimeo…) en zet hem als mp4 in `dir`.
+ * status(msg, pct?) meldt de voortgang. Geeft het pad van het nieuwe bestand terug.
+ */
+async function importVideo(ffmpegPath, dir, opts, status = () => {}) {
+  let url = String(opts.url || '').trim();
+  if (!url) throw new Error('Plak eerst een link.');
+  if (!/^https?:\/\//i.test(url)) {
+    if (/^(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(url)) url = 'https://' + url;
+    else throw new Error('Dat is geen geldige link (hij moet met http:// of https:// beginnen).');
+  }
+  try { new URL(url); } catch { throw new Error('Dat is geen geldige link.'); }
+  if (currentVideo) throw new Error('Er wordt al een video opgehaald.');
+  fs.mkdirSync(dir, { recursive: true });
+
+  const work = fs.mkdtempSync(path.join(app.getPath('temp'), 'esmovie-vid-'));
+  const job = { proc: null, cancelled: false };
+  currentVideo = job;
+  try {
+    await ensureYtDlp(status);
+    const args = [
+      '-f', VIDEO_FORMAT, '--merge-output-format', 'mp4', '--no-playlist', '--no-mtime',
+      '--newline', '--progress', '--no-colors',
+      '-o', path.join(work, 'dl.%(ext)s'),
+      '--print', 'before_dl:TITLE %(title)s',
+    ];
+    if (path.isAbsolute(ffmpegPath)) args.push('--ffmpeg-location', ffmpegPath);
+    args.push(url);
+    let title = '';
+    let part = 0; // video en geluid worden apart gedownload
+    const onLine = (l) => {
+      if (l.startsWith('TITLE ')) { title = l.slice(6); status(`"${title}" ophalen…`); return; }
+      if (/^\[download\] Destination:/.test(l)) part++;
+      const m = l.match(/^\[download\]\s+([\d.]+)%(?:\s+of\s+~?\s*([\d.]+\S+))?/);
+      if (m) status(`Downloaden${part > 1 ? ' (geluid)' : ''}… ${Math.floor(+m[1])}%${m[2] ? ' van ' + m[2].replace(/iB$/, 'B') : ''}`, +m[1]);
+      else if (/^\[Merger\]/.test(l)) status('Beeld en geluid samenvoegen…');
+    };
+    const attempt = () => run(ytDlpPath(), args, onLine, (p) => (job.proc = p));
+    const find = () => fs.readdirSync(work).find((f) => f.startsWith('dl.') && /\.(mp4|mkv|webm|mov)$/i.test(f));
+    status(isYouTube(url) ? 'YouTube-video zoeken…' : 'Video zoeken…');
+    let r = await attempt();
+    let file = find();
+    if (!file && !job.cancelled && isWin) {
+      status('Downloadhulp bijwerken en opnieuw proberen…');
+      await run(ytDlpPath(), ['-U']);
+      r = await attempt();
+      file = find();
+    }
+    if (job.cancelled) throw new Error('Geannuleerd.');
+    if (!file) {
+      const line = (r.err.split('\n').reverse().find((l) => /ERROR/.test(l)) || '').replace(/^ERROR:\s*/, '');
+      throw new Error('Kon geen video van deze link halen.' + (line ? '\n' + line : ''));
+    }
+    const got = path.join(work, file);
+    const dest = uniquePath(dir, safeName(opts.name || title || 'video'), path.extname(file).toLowerCase());
+    status('Opslaan…', 100);
+    try { fs.renameSync(got, dest); } catch { fs.copyFileSync(got, dest); }
+    return dest;
+  } finally {
+    currentVideo = null;
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function cancelVideo() {
+  if (!currentVideo) return;
+  currentVideo.cancelled = true;
+  if (currentVideo.proc) currentVideo.proc.kill();
+}
+
+module.exports = { importSound, importVideo, cancelVideo, safeName };

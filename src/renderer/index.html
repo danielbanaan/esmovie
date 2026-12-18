@@ -45,6 +45,7 @@
       <div class="pane" id="pane-media">
         <div class="panebar">
           <button id="btnAddClips" class="primary small" title="Video's in je bibliotheek zetten">+ Importeren</button>
+          <button id="btnYtLink" class="small yt" title="Een video van YouTube (of TikTok, Instagram…) toevoegen met een link">▶ YouTube-link</button>
           <button id="btnAllToTl" class="small" title="Alle video's die nog niet in de tijdlijn staan achteraan toevoegen">Alles naar tijdlijn</button>
           <div class="spacer"></div>
           <input id="mediaSearch" type="search" placeholder="Zoeken…" />
@@ -54,7 +55,7 @@
         <div class="paneempty" id="mediaEmpty">
           <div class="big-ic">🎬</div>
           <p><b>Nog geen media</b></p>
-          <p class="hint">Klik op <b>+ Importeren</b> of sleep video's uit Verkenner hierheen.<br />Beweeg over een miniatuur om erdoorheen te bladeren, klik <b>+</b> of sleep hem naar de tijdlijn.</p>
+          <p class="hint">Klik op <b>+ Importeren</b> of sleep video's uit Verkenner hierheen.<br />Een YouTube-video? Klik op <b>▶ YouTube-link</b> en plak de link.<br />Beweeg over een miniatuur om erdoorheen te bladeren, klik <b>+</b> of sleep hem naar de tijdlijn.</p>
         </div>
       </div>
 
@@ -268,6 +269,23 @@
       <div class="actions">
         <button id="lkClose">Sluiten</button>
         <button id="lkGo" class="primary">Toevoegen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="ytModal">
+    <div class="box">
+      <h2>▶ Video van YouTube toevoegen</h2>
+      <p class="hint">Plak de link van een YouTube-video (werkt ook met TikTok, Instagram, Vimeo…). De video komt in je <b>Media</b>.</p>
+      <label class="col">Link <input id="ytUrl" type="text" placeholder="https://www.youtube.com/watch?v=…" /></label>
+      <label class="row check"><input id="ytToTl" type="checkbox" checked /> Meteen achteraan in de tijdlijn zetten</label>
+      <div class="bar hidden" id="ytBarBox"><div id="ytBar"></div></div>
+      <p id="ytStatus" class="hint"></p>
+      <div class="actions">
+        <button id="ytFolder" class="small" title="Hier worden de gedownloade video's bewaard">📁 Map</button>
+        <div class="spacer"></div>
+        <button id="ytClose">Sluiten</button>
+        <button id="ytGo" class="primary">Toevoegen</button>
       </div>
     </div>
   </div>
