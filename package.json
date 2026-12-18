@@ -1,7 +1,7 @@
 {
   "name": "esmovie",
   "productName": "Esmovie",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "updateRepo": "danielbanaan/esmovie",
   "description": "Eenvoudige vlog-editor",
   "main": "src/main.js",
