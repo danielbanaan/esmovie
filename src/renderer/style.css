@@ -242,3 +242,15 @@ label.row.check { justify-content: flex-start; margin: 4px 0; cursor: pointer; }
 .fxchip.on { background: #ff5a5f; border-color: #ff5a5f; color: #fff; font-weight: 600; }
 .fxbadges { display: inline-block; margin-left: 6px; font-size: 11px; white-space: nowrap; }
 .fxvignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.85) 100%); }
+
+/* YouTube-link */
+button.yt { background: #c4302b; border-color: #c4302b; color: #fff; }
+button.yt:hover { background: #e0413a; }
+#ytModal .bar { margin: 10px 0 0; }
+#ytModal .actions { display: flex; align-items: center; gap: 8px; }
+#ytModal .actions .spacer { flex: 1; }
+#ytStatus { white-space: pre-wrap; min-height: 1.2em; }
+.panebar button { white-space: nowrap; flex-shrink: 0; }
+.panebar input[type=search] { min-width: 60px; flex-shrink: 1; }
+.panebar label.row.tight input[type=range] { min-width: 50px; flex-shrink: 1; }
+.panebar { flex-wrap: wrap; row-gap: 6px; }

@@ -964,6 +964,65 @@ $('lkGo').onclick = async () => {
   } else $('lkStatus').textContent = '✗ ' + r.error;
 };
 
+// Video van YouTube-link
+let busyYt = false;
+const isVideoLink = (s) => /^(https?:\/\/)?(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/|tiktok\.com\/|vimeo\.com\/|instagram\.com\/(reel|p)\/)/i.test(String(s).trim());
+function openYt(url = '') {
+  $('ytModal').classList.remove('hidden');
+  if (!busyYt) {
+    $('ytStatus').textContent = '';
+    $('ytBarBox').classList.add('hidden');
+    if (url) $('ytUrl').value = url;
+  }
+  $('ytUrl').focus();
+  $('ytUrl').select();
+}
+window.api.onVideoLinkStatus(({ msg, pct }) => {
+  $('ytStatus').textContent = msg;
+  if (pct != null) { $('ytBarBox').classList.remove('hidden'); $('ytBar').style.width = pct + '%'; }
+});
+$('btnYtLink').onclick = () => openYt();
+$('ytFolder').onclick = () => window.api.videoLinkFolder();
+$('ytClose').onclick = () => {
+  if (busyYt) window.api.videoLinkCancel();
+  else $('ytModal').classList.add('hidden');
+};
+$('ytUrl').onkeydown = (e) => { if (e.key === 'Enter') $('ytGo').click(); };
+$('ytGo').onclick = async () => {
+  if (busyYt) return;
+  busyYt = true;
+  $('ytGo').disabled = true;
+  $('ytUrl').disabled = true;
+  $('ytClose').textContent = 'Annuleren';
+  $('ytBar').style.width = '0%';
+  $('ytStatus').textContent = 'Bezig…';
+  try {
+    const r = await window.api.videoFromLink({ url: $('ytUrl').value });
+    if (!r.ok) {
+      $('ytBarBox').classList.add('hidden');
+      $('ytStatus').textContent = '✗ ' + r.error;
+      return;
+    }
+    const items = await addVideos([r.path], $('ytToTl').checked);
+    showTab('media');
+    $('ytUrl').value = '';
+    $('ytStatus').textContent = items.length
+      ? `✓ "${items[0].name}" staat in je Media${$('ytToTl').checked ? ' en in de tijdlijn' : ''}. Plak gerust nog een link.`
+      : '✗ De video is gedownload maar kon niet geopend worden.';
+  } finally {
+    busyYt = false;
+    $('ytGo').disabled = false;
+    $('ytUrl').disabled = false;
+    $('ytClose').textContent = 'Sluiten';
+  }
+};
+// Een YouTube-link plakken (Ctrl+V) ergens in de app opent meteen het venster.
+window.addEventListener('paste', (e) => {
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const text = e.clipboardData?.getData('text') || '';
+  if (isVideoLink(text)) { e.preventDefault(); openYt(text.trim()); }
+});
+
 // Top 100 virale geluiden
 let viral = null;
 const viralDone = new Set();
