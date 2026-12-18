@@ -24,5 +24,7 @@ contextBridge.exposeInMainWorld('api', {
   sfxDelete: (libId) => ipcRenderer.invoke('sfx-delete', libId),
   onLinkStatus: (cb) => ipcRenderer.on('link-status', (_e, m) => cb(m)),
   fxAudio: (file, audioId) => ipcRenderer.invoke('fx-audio', file, audioId),
+  mediaThumbs: (file, duration, count) => ipcRenderer.invoke('media-thumbs', file, duration, count),
+  makeBackground: (spec, format) => ipcRenderer.invoke('make-background', spec, format),
   onExportProgress: (cb) => ipcRenderer.on('export-progress', (_e, p) => cb(p)),
 });

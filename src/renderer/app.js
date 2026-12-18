@@ -16,7 +16,7 @@ const TRANSITIONS = [
 const TRANS_BY_ID = Object.fromEntries(TRANSITIONS.map((x) => [x.id, x]));
 let lastTransDur = 0.8;
 
-let project = { version: 1, format: 'landscape', clips: [], texts: [], music: null, clipVolume: 1, sfx: [] };
+let project = { version: 1, format: 'landscape', clips: [], texts: [], music: null, clipVolume: 1, sfx: [], media: [] };
 let projectFile = null;
 let selected = null; // { type: 'clip'|'text'|'sfx', id }
 let pps = 40; // pixels per seconde in de tijdlijn
@@ -106,26 +106,92 @@ const undo = () => restore(undoStack, redoStack);
 const redo = () => restore(redoStack, undoStack);
 
 // ---------- Media toevoegen ----------
-async function addVideos(paths) {
-  if (!paths.length) return;
+// Video's gaan eerst naar de mediabibliotheek (project.media). Met toTimeline komen ze ook
+// achteraan (of op plek `at`) in de tijdlijn.
+const mediaFromClip = (c) => ({ id: uid(), path: c.path, url: c.url, name: c.name, duration: c.duration, hasAudio: c.hasAudio, kind: c.kind });
+function ensureMedia() {
+  project.media = project.media || [];
+  for (const c of project.clips) if (!project.media.some((m) => m.path === c.path)) project.media.push(mediaFromClip(c));
+}
+async function addVideos(paths, toTimeline = false, at = null) {
+  if (!paths.length) return [];
   snapshot();
-  let added = 0;
+  ensureMedia();
+  const items = [];
   for (const p of paths) {
     try {
-      const info = await window.api.probe(p);
-      if (!info.hasVideo) { toast(`${info.name} heeft geen beeld en is overgeslagen.`); continue; }
-      project.clips.push({ id: uid(), path: info.path, url: info.url, name: info.name, duration: info.duration, hasAudio: info.hasAudio, in: 0, out: info.duration });
-      added++;
+      let m = project.media.find((x) => x.path === p);
+      if (!m) {
+        const info = await window.api.probe(p);
+        if (!info.hasVideo) { toast(`${info.name} heeft geen beeld en is overgeslagen.`); continue; }
+        m = { id: uid(), path: info.path, url: info.url, name: info.name, duration: info.duration, hasAudio: info.hasAudio };
+        project.media.push(m);
+      }
+      items.push(m);
     } catch (e) {
       toast(e.message);
     }
   }
-  if (added) {
-    fitZoom();
-    render();
-    seek(t);
-  }
+  if (toTimeline && items.length) placeMedia(items, at, false);
+  else render();
+  return items;
 }
+// Zet media-items als clips in de tijdlijn, op index `at` (of achteraan).
+function placeMedia(items, at = null, snap = true, len = null) {
+  if (snap) snapshot();
+  const wasEmpty = !project.clips.length;
+  let i = at == null ? project.clips.length : clamp(at, 0, project.clips.length);
+  let last;
+  for (const m of items) {
+    last = { id: uid(), path: m.path, url: m.url, name: m.name, duration: m.duration, hasAudio: m.hasAudio, kind: m.kind, in: 0, out: len ? Math.min(len, m.duration) : m.duration };
+    project.clips.splice(i++, 0, last);
+  }
+  if (last) selected = { type: 'clip', id: last.id };
+  cur = -1;
+  if (wasEmpty || pps * total() < 200) fitZoom();
+  render();
+  seek(t);
+}
+// Index in de tijdlijn net na de clip onder de afspeelkop.
+function indexAfterPlayhead() {
+  const loc = locate(t);
+  return loc ? loc.i + 1 : project.clips.length;
+}
+// Index in de tijdlijn die het dichtst bij tijd `time` op een clipgrens ligt.
+function boundaryIndex(time) {
+  const st = starts();
+  let best = project.clips.length, bd = Infinity;
+  for (let i = 0; i <= project.clips.length; i++) {
+    const x = i < st.length ? st[i] : total();
+    if (Math.abs(x - time) < bd) { bd = Math.abs(x - time); best = i; }
+  }
+  return best;
+}
+
+// ---------- Miniaturen ----------
+const thumbCache = new Map(); // pad -> { times, urls } of 'busy'
+const thumbCount = (d) => clamp(Math.round(d / 2), 4, 40);
+function getThumbs(m) {
+  const c = thumbCache.get(m.path);
+  if (c) return c === 'busy' ? null : c;
+  thumbCache.set(m.path, 'busy');
+  window.api.mediaThumbs(m.path, m.duration, thumbCount(m.duration)).then((r) => {
+    thumbCache.set(m.path, r || { times: [], urls: [] });
+    render();
+  }).catch(() => thumbCache.set(m.path, { times: [], urls: [] }));
+  return null;
+}
+function thumbAt(th, time) {
+  if (!th || !th.urls.length) return null;
+  let k = 0;
+  for (let i = 0; i < th.times.length; i++) if (Math.abs(th.times[i] - time) < Math.abs(th.times[k] - time)) k = i;
+  for (let d = 0; d < th.urls.length; d++) {
+    if (th.urls[k - d]) return th.urls[k - d];
+    if (th.urls[k + d]) return th.urls[k + d];
+  }
+  return null;
+}
+
 async function setMusic(p) {
   if (!p) return;
   try {
@@ -429,7 +495,18 @@ function render() {
     b.style.left = st[i] * pps + 'px';
     b.style.width = Math.max(4, len(c) * pps) + 'px';
     b.title = `${c.name}\n${fmt(len(c))}`;
-    b.innerHTML = `<div>${escapeHtml(c.name)}</div><div class="dur">${fmt(len(c))}</div>${FxUI.badges(c)}<div class="handle l"></div><div class="handle r"></div>`;
+    const w = Math.max(4, len(c) * pps);
+    const th = getThumbs(c);
+    let strip = '';
+    if (th) {
+      const tileW = 66 * (ASPECT[project.format] || 16 / 9) > 120 ? 120 : 66 * (ASPECT[project.format] || 16 / 9);
+      const n = Math.min(200, Math.ceil(w / tileW));
+      for (let k = 0; k < n; k++) {
+        const u = thumbAt(th, srcTime(c, ((k + 0.5) * tileW) / pps));
+        strip += u ? `<img src="${u}" style="width:${tileW}px" />` : `<i style="width:${tileW}px;flex-shrink:0"></i>`;
+      }
+    }
+    b.innerHTML = `<div class="strip">${strip}</div><div class="cliplbl">${escapeHtml(c.name)}<span class="dur">${fmt(len(c))}</span>${FxUI.badges(c)}</div><div class="handle l"></div><div class="handle r"></div>`;
     b.dataset.id = c.id;
     b.draggable = true;
     attachClipEvents(b, c);
@@ -488,6 +565,7 @@ function render() {
   renderInspector();
   layoutStage();
   updateFrame();
+  if (typeof renderBrowser === 'function') renderBrowser();
 }
 // Knip tussen twee clips: '+' als er geen overgang is, anders een balkje over de overlap.
 function junctionEl(c, i, start) {
@@ -532,7 +610,10 @@ function renderInspector() {
   const tx = selected?.type === 'text' ? project.texts.find((x) => x.id === selected.id) : null;
   const sx = selSfx();
   const ti = selected?.type === 'trans' ? project.clips.findIndex((c) => c.id === selected.id) : -1;
-  $('inspEmpty').classList.toggle('hidden', ci >= 0 || !!tx || !!sx || ti > 0);
+  const had = !$('inspector').classList.contains('hidden');
+  const has = ci >= 0 || !!tx || !!sx || ti > 0;
+  $('inspector').classList.toggle('hidden', !has);
+  if (had !== has) requestAnimationFrame(layoutStage);
   $('inspTrans').classList.toggle('hidden', ti <= 0);
   if (ti > 0) {
     const c = project.clips[ti];
@@ -606,12 +687,12 @@ function attachClipEvents(b, c) {
   b.querySelector('.handle.l').addEventListener('mousedown', (e) => {
     select('clip', c.id);
     const in0 = c.in;
-    startDrag(e, (d) => { c.in = clamp(in0 + d, 0, c.out - MIN_LEN); cur = -1; render(); }, () => seek(t));
+    startDrag(e, (d) => { c.in = clamp(in0 + d * speed(c), 0, c.out - MIN_LEN); cur = -1; render(); }, () => seek(t));
   });
   b.querySelector('.handle.r').addEventListener('mousedown', (e) => {
     select('clip', c.id);
     const out0 = c.out;
-    startDrag(e, (d) => { c.out = clamp(out0 + d, c.in + MIN_LEN, c.duration); cur = -1; render(); }, () => seek(Math.min(t, total())));
+    startDrag(e, (d) => { c.out = clamp(out0 + d * speed(c), c.in + MIN_LEN, c.duration); cur = -1; render(); }, () => seek(Math.min(t, total())));
   });
   b.addEventListener('click', (e) => { e.stopPropagation(); select('clip', c.id); });
   b.addEventListener('dragstart', (e) => {
@@ -811,8 +892,27 @@ function attachSfxEvents(b, x) {
 }
 
 // effect uit de lijst op de tijdlijn laten vallen
+let dropMark = null;
+function showDropMark(time) {
+  if (!dropMark) { dropMark = document.createElement('div'); dropMark.className = 'dropmark'; $('tlInner').appendChild(dropMark); }
+  const i = boundaryIndex(time);
+  dropMark.style.left = 70 + (i < project.clips.length ? starts()[i] : total()) * pps + 'px';
+}
+function hideDropMark() { dropMark?.remove(); dropMark = null; }
 $('tlInner').addEventListener('dragover', (e) => {
-  if ([...e.dataTransfer.types].includes('application/x-esmovie-sfx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
+  const types = [...e.dataTransfer.types];
+  if (types.includes('application/x-esmovie-sfx')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }
+  else if (types.includes('application/x-esmovie-media')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; showDropMark(Math.max(0, timeFromEvent(e))); }
+});
+$('tlInner').addEventListener('dragleave', (e) => { if (!$('tlInner').contains(e.relatedTarget)) hideDropMark(); });
+$('tlInner').addEventListener('drop', (e) => {
+  hideDropMark();
+  const mid = e.dataTransfer.getData('application/x-esmovie-media');
+  if (!mid) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const m = (project.media || []).find((x) => x.id === mid);
+  if (m) placeMedia([m], boundaryIndex(Math.max(0, timeFromEvent(e))), true, m.kind === 'bg' ? 4 : null);
 });
 $('tlInner').addEventListener('drop', (e) => {
   const id = e.dataTransfer.getData('application/x-esmovie-sfx');
@@ -994,12 +1094,22 @@ $('iTrAll').onclick = () => {
 ['fadeIn', 'fadeOut'].forEach((id) => ($(id).onchange = (e) => { snapshot(); project[id] = e.target.checked; render(); seek(t); }));
 
 // ---------- Knoppen & velden ----------
-$('btnAddClips').onclick = async () => addVideos(await window.api.pickVideos());
+$('btnAddClips').onclick = async () => {
+  const items = await addVideos(await window.api.pickVideos(), !project.clips.length);
+  if (items.length && project.clips.length) showTab('media');
+};
 $('btnAddText').onclick = addText;
 $('btnMusic').onclick = async () => setMusic(await window.api.pickMusic());
 $('btnMusicRemove').onclick = () => { snapshot(); project.music = null; music.pause(); render(); };
 $('btnPlay').onclick = () => (playing ? pause() : play());
 $('btnStart').onclick = () => { seek(0); $('tlScroll').scrollLeft = 0; };
+$('btnEnd').onclick = () => { pause(); seek(total()); };
+$('btnBack').onclick = () => seek(t - 1);
+$('btnFwd').onclick = () => seek(t + 1);
+$('btnFull').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else $('stage').requestFullscreen().catch(() => {}); };
+document.addEventListener('fullscreenchange', () => setTimeout(layoutStage, 50));
+$('btnFit').onclick = () => { fitZoom(); render(); $('tlScroll').scrollLeft = 0; };
+$('inspClose').onclick = () => { selected = null; render(); };
 $('btnSplit').onclick = split;
 $('btnDelete').onclick = deleteSelected;
 $('btnUndo').onclick = undo;
@@ -1068,6 +1178,7 @@ $('btnOpen').onclick = async () => {
   snapshot();
   project = r.project;
   project.sfx = (project.sfx || []).map(relinkSfx);
+  ensureMedia();
   projectFile = r.file;
   selected = null;
   cur = -1;
@@ -1122,6 +1233,7 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 's' || e.key === 'S') split();
   else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelected();
   else if (e.key === 'Home') seek(0);
+  else if (e.key === 'End') { pause(); seek(total()); }
   else if (e.key === 'ArrowLeft') { pause(); seek(t - (e.shiftKey ? 1 : 1 / 30)); }
   else if (e.key === 'ArrowRight') { pause(); seek(t + (e.shiftKey ? 1 : 1 / 30)); }
 });
@@ -1140,7 +1252,8 @@ window.addEventListener('drop', async (e) => {
   const paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f));
   const vids = paths.filter((p) => VIDEO_EXT.test(p));
   const aud = paths.find((p) => AUDIO_EXT.test(p));
-  if (vids.length) await addVideos(vids);
+  const onTl = !!e.target.closest?.('.timeline');
+  if (vids.length) await addVideos(vids, onTl || !project.clips.length, onTl ? boundaryIndex(Math.max(0, timeFromEvent(e))) : null);
   if (aud) await setMusic(aud);
   if (!vids.length && !aud) toast('Dit bestandstype wordt niet ondersteund.');
 });
